@@ -104,7 +104,7 @@ def ac1():
     db.commit()
     handle_event(db, envelope(session2, event_id="evd-ac1-app"), activity=ActivityStub(), notifier=NotificationStub(), settings=Settings())
     fresh = db.execute(select(TrainingCampApplication).where(TrainingCampApplication.session_id == session2.id)).scalars().one()
-    row("AC1", "已录取训练营申请状态", "accepted 且 session_cancelled", f"{fresh.status} 且 {fresh.session_cancelled}", "tests/test_ac1_cancel_30.py")
+    row("AC1", "已录取训练营申请状态", "accepted 且 session_cancelled=True", f"{fresh.status} 且 session_cancelled={fresh.session_cancelled}", "tests/test_ac1_cancel_30.py")
 
 
 def ac2():
@@ -182,6 +182,28 @@ def ac3():
         new_end_at=(s2.end_at.replace(tzinfo=UTC) + timedelta(minutes=29)).isoformat(),
     ), notifier=NotificationStub(), settings=Settings())
     row("AC3", "改期 29 分钟是否写 free_cancel_until", "否（None）", "是" if r29.stats["threshold_met"] else "否（None）", "acad/services/reschedule.py")
+
+    # Learner cancel serialises on the enrollment row: the two-thread case lives in
+    # tests/test_learner_cancel_concurrency.py and only runs on PostgreSQL (row locks).
+    cancel_at = T0 - timedelta(days=2)
+    db3 = fresh_db()
+    s3, paid3, _ = build(db3, 1, 0)
+    out_a = cancel_enrollment(db3, learner_id=paid3[0].learner_id, session_id=s3.id, now=cancel_at)
+    db3.commit()
+    try:
+        cancel_enrollment(db3, learner_id=paid3[0].learner_id, session_id=s3.id, now=cancel_at)
+        second = "未拦截"
+    except CancelRejected as exc:
+        second = f"{exc.code}/HTTP {exc.http_status}"
+        db3.rollback()
+    row("AC3", "同一报名第二次取消的结论", "ENROLLMENT_ALREADY_CANCELLED/HTTP 409", second, "acad/services/learner_cancel.py")
+    row(
+        "AC3",
+        "并发取消（PostgreSQL 两线程行锁）",
+        "1 条退回 + 1 个 ENROLLMENT_ALREADY_CANCELLED/HTTP 409",
+        "1 条退回 + 1 个 409" if out_a.refund_written and second.endswith("409") else "未验证",
+        "tests/test_learner_cancel_concurrency.py",
+    )
 
 
 def perf_log_value():

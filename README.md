@@ -21,6 +21,13 @@ A learner cancelling inside `free_cancel_until` is refunded regardless of the no
 `start_at - cancel_deadline_hours` deadline; after the window the normal deadline applies again and a
 late cancellation is rejected with `CANCEL_DEADLINE_PASSED` (HTTP 400).
 
+Concurrent cancellations of the same enrollment serialise on the enrollment row: `cancel_enrollment`
+selects it with `SELECT ... FOR UPDATE` before it decides anything, so of two simultaneous requests one
+writes the refund and the other returns `ENROLLMENT_ALREADY_CANCELLED` (HTTP 409) instead of a 500 or a
+second refund. That behaviour is a property of the database, so
+`tests/test_learner_cancel_concurrency.py` runs it with two real threads on PostgreSQL and skips itself on
+the temporary SQLite backend, which has no row locks.
+
 The refund row of a learner cancellation is keyed on the enrollment itself
 (`uuid5('learner-cancel:<enrollment_id>')`, see `_refund_event_id` in
 `acad/services/learner_cancel.py`), never on the event that opened the window, so a reschedule and a
@@ -59,7 +66,7 @@ acad/
   mocks/notifier.py         notification stub
 app/main.py                 FastAPI surface
 alembic/versions/0001_initial.py   schema migration
-tests/                      AC1..AC4 suites
+tests/                      AC1..AC4 suites plus the two-thread learner cancel case
 tools/emit_evidence.py      regenerates docs/checks/ac-evidence.log
 tools/run_perf.py           regenerates docs/checks/perf-500.log
 ```
@@ -101,6 +108,7 @@ cannot drift from the tests.
 | AC1 | cancel a session with 30 enrollments (confirmed, waitlisted and pending review), 20 with a consumed entitlement | one activity call carrying all 30 ids, 20 refund rows, 30 cancelled |
 | AC2 | redeliver the same event five times | notification count unchanged, refunds unchanged |
 | AC3 | reschedule by 45 minutes, cancel 47h59m later | free window used, refund written |
+| AC3 | cancel the same enrollment twice, and twice at the same instant on PostgreSQL | second request is a stable 409, exactly one refund row |
 | AC4 | cancel with 500 enrollments | well inside the 60 second budget |
 
 `docs/checks/pytest.log` and `docs/checks/pytest-postgres16.log` are the raw pytest output on SQLite and

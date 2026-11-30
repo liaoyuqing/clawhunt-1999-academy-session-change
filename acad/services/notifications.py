@@ -124,7 +124,7 @@ def enqueue(
     return out
 
 
-def flush(db: Session, notifier, logs: list[NotificationLog], now: datetime) -> NotifyResult:
+def flush(db: Session, notifier, logs: list[NotificationLog], now: datetime, *, commit: bool = False) -> NotifyResult:
     """Deliver pending rows once. Provider failures stay pending for retry, never raise."""
     result = NotifyResult(queued=len(logs))
     for log in logs:
@@ -151,15 +151,25 @@ def flush(db: Session, notifier, logs: list[NotificationLog], now: datetime) -> 
         except Exception:  # provider outage is retryable and must not roll back refunds
             log.status = "pending_retry"
             result.failed += 1
+    if commit:
+        db.commit()
     return result
 
-def dispatch_pending(db: Session, notifier, *, event_id: str, now: datetime) -> NotifyResult:
+
+def dispatch_pending(
+    db: Session, notifier, *, event_id: str, now: datetime, commit: bool = False
+) -> NotifyResult:
     """Deliver the rows the business transaction committed, in a separate transaction.
 
     The cancel/reschedule transaction only writes outbox rows with status pending;
     nothing is delivered inside it. Delivery runs after that commit, so a crash or a
     provider outage leaves rows pending or pending_retry for the next dispatch, and a
     lost confirmation can never delete an already committed refund.
+
+    This function never commits by itself: it flushes nothing and leaves the decision
+    to the caller (handle_event commits after it, so the sent markers land together
+    with the stats row). Pass commit=True only when the delivery is the whole unit of
+    work.
     """
     if notifier is None:
         return NotifyResult()
@@ -176,5 +186,5 @@ def dispatch_pending(db: Session, notifier, *, event_id: str, now: datetime) -> 
     )
     if not logs:
         return NotifyResult()
-    result = flush(db, notifier, logs, now)
+    result = flush(db, notifier, logs, now, commit=commit)
     return result

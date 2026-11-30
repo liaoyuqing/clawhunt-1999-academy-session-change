@@ -1,16 +1,19 @@
+$ python tools/run_perf.py   # no ACAD_DATABASE_URL: temporary SQLite file
 academy session cancel: 500 enrollment performance run
-timestamp_utc        : 2026-11-30T04:34:43+00:00
+timestamp_utc        : 2026-11-30T13:42:49+00:00
 python               : 3.11.9
 platform             : Windows 10
 database_backend     : SQLite temp file
 enrollments_seeded   : 500 (300 with a consumed entitlement, 200 without)
 scenario             : one academy.session.cancelled event, handled end to end
 outcome              : processed
-elapsed_seconds      : 0.212
+elapsed_seconds      : 0.236
 budget_seconds       : 60.000
 budget_met           : YES
-sql_statements       : 21
+sql_statements       : 23
 refund_rows          : 300
 enrollments_cancelled: 500
 notification_rows    : 650 (500 inbox + 150 subscription = 650 expected)
 result               : PASS
+
+EXIT=0
