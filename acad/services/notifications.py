@@ -4,6 +4,8 @@ Layer 1 (business): only enrollments not yet cancelled in this run are notified,
 so a second cancel event with a different event_id notifies nobody.
 Layer 2 (storage): (event_id, enrollment_id, channel) is unique; rows already
 present are skipped and never re-sent to the provider stub.
+Layer 3 (locking): dispatch_pending selects the pending rows FOR UPDATE, so two
+consumers racing on the same event serialise and the loser finds status sent.
 """
 
 from __future__ import annotations
@@ -169,6 +171,7 @@ def dispatch_pending(db: Session, notifier, *, event_id: str, now: datetime) -> 
                 NotificationLog.status.in_(("pending", "pending_retry")),
             )
             .order_by(NotificationLog.created_at, NotificationLog.id)
+            .with_for_update()   # row lock: one sender per outbox row
         ).scalars()
     )
     if not logs:

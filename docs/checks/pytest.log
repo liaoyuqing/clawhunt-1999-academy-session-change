@@ -1,5 +1,5 @@
 ﻿$ python -m pytest tests   # no ACAD_DATABASE_URL: temporary SQLite database
 ......................                                                   [100%]
-22 passed in 1.79s
+22 passed in 2.49s
 EXIT=0
-elapsed_seconds=2.6
+elapsed_seconds=3.3
