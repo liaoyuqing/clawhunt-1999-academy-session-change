@@ -1,11 +1,12 @@
 # clean-room rerun: fresh git clone of the public repo into an empty directory, then a brand new venv
-# source: git clone --depth 1 https://github.com/liaoyuqing/clawhunt-1999-academy-session-change (commit 53d7f4e)
+# source: git clone --depth 1 https://github.com/liaoyuqing/clawhunt-1999-academy-session-change (main, 47 tracked files)
 # python: Python 3.11.9   (.venv created from the interpreter already on this machine)
-# python -m venv .venv  (elapsed_seconds: 9.3, exit: 0)
-# .venv/Scripts/python -m pip install -r requirements.txt -r requirements-dev.txt  (elapsed_seconds: 35.6, exit: 0)
-# .venv/Scripts/python -m pytest -p no:cacheprovider  (elapsed_seconds: 2.4, no ACAD_DATABASE_URL)
+# git clone (elapsed_seconds: 20.7, exit: 0)
+# python -m venv .venv  (elapsed_seconds: 14.8, exit: 0)
+# .venv/Scripts/python -m pip install -r requirements.txt -r requirements-dev.txt  (elapsed_seconds: 33.2, exit: 0)
+# .venv/Scripts/python -m pytest -p no:cacheprovider  (elapsed_seconds: 7.2 wall, no ACAD_DATABASE_URL)
 ......................s                                                  [100%]
 =========================== short test summary info ===========================
 SKIPPED [1] tests/test_learner_cancel_concurrency.py:29: row locks are a PostgreSQL behaviour; SQLite has no SELECT ... FOR UPDATE
-22 passed, 1 skipped in 2.37s
+22 passed, 1 skipped in 4.79s
 EXIT=0
