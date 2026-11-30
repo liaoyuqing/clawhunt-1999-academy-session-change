@@ -40,27 +40,28 @@ class EventResult:
 
 
 def _claim(db: Session, ev: AcademyEvent, now: datetime) -> bool:
-    """Insert the claim row; return False when this event was already claimed."""
-    existing = db.get(ProcessedEvent, ev.event_id)
-    if existing is not None:
-        return False
-    db.add(
-        ProcessedEvent(
-            event_id=ev.event_id,
-            event_type=ev.event_type,
-            session_id=ev.session_id,
-            org_id=ev.org_id,
-            claimed_at=now,
-            status="processing",
-        )
+    """Atomically claim the event; return False when it was already claimed.
+
+    There is deliberately no read-then-insert: the primary key on
+    processed_events.event_id is the only arbiter, so two consumers racing on the
+    same event cannot both pass. The loser gets IntegrityError from the flush, the
+    whole transaction (including any pending work) is rolled back, and it returns
+    False without touching refunds or notifications.
+    """
+    claim = ProcessedEvent(
+        event_id=ev.event_id,
+        event_type=ev.event_type,
+        session_id=ev.session_id,
+        org_id=ev.org_id,
+        claimed_at=now,
+        status="processing",
     )
+    db.add(claim)
     try:
         db.flush()
     except IntegrityError:
-        # Concurrent consumer won the race; this one must not process.
+        # Lost the race: another consumer already owns this event.
         db.rollback()
-        return False
-    if existing is not None:
         return False
     return True
 

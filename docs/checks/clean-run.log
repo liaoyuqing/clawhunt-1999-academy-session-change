@@ -1,43 +1,8 @@
-﻿# clean environment run
-# source: git archive of commit 8b241262 (only tracked files, no venv, no caches)
-# python: Python 3.11.9
-
-# python -m venv .clean-venv  (elapsed_seconds: 11.6)
-# pip install -r requirements.txt  (elapsed_seconds: 34.2, exit: 0)
-
-# installed:
-alembic==1.14.0
-annotated-types==0.8.0
-anyio==4.16.0
-certifi==2026.11.20
-click==8.5.1
-colorama==0.4.6
-fastapi==0.115.6
-greenlet==3.5.6
-h11==0.16.0
-httpcore==1.0.9
-httpx==0.28.1
-idna==3.20
-iniconfig==2.3.1
-Mako==1.4.3
-MarkupSafe==3.0.4
-packaging==26.4
-pip==24.0
-pluggy==1.7.0
-psycopg==3.2.3
-psycopg-binary==3.2.3
-pydantic==2.10.4
-pydantic_core==2.27.2
-pytest==8.3.4
-pytest-timeout==2.3.1
-setuptools==65.5.0
-SQLAlchemy==2.0.36
-starlette==0.41.3
-typing_extensions==4.16.0
-tzdata==2026.6
-uvicorn==0.34.0
-
-# python -m pytest tests -q  (elapsed_seconds: 8.9)
+﻿# clean-room rerun: git archive --format=zip of commit bf69505c expanded into an empty directory, then a brand new venv
+$ python -m venv .venv   # workdir E:\Temp\acad-clean-bf69505c-b
+Successfully installed Mako-1.4.3 MarkupSafe-3.0.4 SQLAlchemy-2.0.36 alembic-1.14.0 annotated-types-0.8.0 anyio-4.16.0 certifi-2026.11.20 click-8.5.1 colorama-0.4.6 fastapi-0.115.6 greenlet-3.5.6 h11-0.16.0 httpcore-1.0.9 httpx-0.28.1 idna-3.20 iniconfig-2.3.1 packaging-26.4 pluggy-1.7.0 psycopg-3.2.3 psycopg-binary-3.2.3 pydantic-2.10.4 pydantic-core-2.27.2 pytest-8.3.4 pytest-timeout-2.3.1 starlette-0.41.3 typing-extensions-4.16.0 tzdata-2026.6 uvicorn-0.34.0
+$ pip install -r requirements.txt   # 23.4 s
 ......................                                                   [100%]
-
+22 passed in 3.87s
 EXIT=0
+elapsed_seconds=5.2   (fresh venv, no ACAD_DATABASE_URL)

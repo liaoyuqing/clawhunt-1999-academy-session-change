@@ -14,8 +14,8 @@ consumed entitlement (amount copied from the original debit, in integer fen), le
 `needs_manual_followup`, every learner is notified (inbox for all, mini-program subscription only for
 learners who granted it) |
 | `academy.session.rescheduled` | when the start time moves by at least 30 minutes the session times are
-updated, `free_cancel_until = occurred_at + 48h` is written and every active enrollment gets a free
-cancellation window shorter than 30 minutes leave the window untouched but still notify |
+updated and `free_cancel_until = occurred_at + 48h` is written on the session and on every active
+enrollment; a smaller move leaves the window untouched but still notifies |
 
 A learner cancelling inside `free_cancel_until` is refunded regardless of the normal
 `start_at - cancel_deadline_hours` deadline; after the window the normal deadline applies again and a

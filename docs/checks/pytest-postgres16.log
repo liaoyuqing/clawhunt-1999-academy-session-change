@@ -1,4 +1,7 @@
-﻿# command: ACAD_DATABASE_URL=<postgres> python -m pytest tests -q (PostgreSQL 16 + pgvector, Alembic migration 0001)
-# elapsed_seconds: 88.8
+﻿# pytest on PostgreSQL 16 + pgvector, tables created by the real Alembic migration
+# DSN arrives through ACAD_DATABASE_URL only (never stored in the repo)
+$ python -m pytest tests   # started 2026-11-30T14:24:33.3037819+08:00
 ......................                                                   [100%]
+22 passed in 80.12s (0:01:20)
 EXIT=0
+elapsed_seconds=81.4
