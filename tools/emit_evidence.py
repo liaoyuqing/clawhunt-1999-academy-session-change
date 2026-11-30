@@ -148,7 +148,7 @@ def ac1():
     row("AC1", "活动模块 cancel_activity 调用次数", "1", str(act.call_count), "acad/mocks/activity_module.py")
     row("AC1", "活动模块取消的报名 id 数", "30", str(len(act.calls[0].enrollment_ids)), "acad/mocks/activity_module.py")
     row("AC1", "站内通知条数", "30", str(ntf.count("inbox")), "tests/test_ac1_cancel_30.py")
-    row("AC1", "小程序订阅消息条数（20 人已授权）", "10", str(ntf.count("miniprogram_subscription")), "tests/test_ac1_cancel_30.py")
+    row("AC1", "小程序订阅消息条数（10 人已授权）", "10", str(ntf.count("miniprogram_subscription")), "tools/emit_evidence.py")
 
     app = TrainingCampApplication(
         session_id=session.id, applicant_learner_id=paid[0].learner_id, status="accepted",

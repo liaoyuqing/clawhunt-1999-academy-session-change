@@ -1,12 +1,13 @@
-# clean-room rerun: fresh git clone of the public repo into an empty directory, then a brand new venv
-# source: git clone --depth 1 https://github.com/liaoyuqing/clawhunt-1999-academy-session-change (main, 47 tracked files)
+# clean-room rerun: fresh export of the public repo into an empty directory, then a brand new venv
+# source: codeload tarball https://codeload.github.com/liaoyuqing/clawhunt-1999-academy-session-change/tar.gz/e01b0fe (commit e01b0fe, 49 tracked files, extracted with --strip-components=1)
 # python: Python 3.11.9   (.venv created from the interpreter already on this machine)
-# git clone (elapsed_seconds: 20.7, exit: 0)
-# python -m venv .venv  (elapsed_seconds: 14.8, exit: 0)
-# .venv/Scripts/python -m pip install -r requirements.txt -r requirements-dev.txt  (elapsed_seconds: 33.2, exit: 0)
-# .venv/Scripts/python -m pytest -p no:cacheprovider  (elapsed_seconds: 7.2 wall, no ACAD_DATABASE_URL)
-......................s                                                  [100%]
+# codeload tarball  (elapsed_seconds: 0.9, exit: 0, bytes: 121611)
+# tar -xzf --strip-components=1  (exit: 0)
+# python -m venv .venv  (elapsed_seconds: 9.1, exit: 0)
+# .venv/Scripts/python -m pip install -r requirements.txt -r requirements-dev.txt  (elapsed_seconds: 22.6, exit: 0)
+# .venv/Scripts/python -m pytest -p no:cacheprovider  (elapsed_seconds: 5.7 wall, no ACAD_DATABASE_URL)
+...........................s                                         [100%]
 =========================== short test summary info ===========================
 SKIPPED [1] tests/test_learner_cancel_concurrency.py:29: row locks are a PostgreSQL behaviour; SQLite has no SELECT ... FOR UPDATE
-22 passed, 1 skipped in 4.79s
+27 passed, 1 skipped in 4.26s
 EXIT=0

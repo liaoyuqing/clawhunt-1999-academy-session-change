@@ -1,12 +1,12 @@
 academy session cancel: 500 enrollment performance run
-timestamp_utc        : 2026-11-30T16:13:43+00:00
+timestamp_utc        : 2026-11-30T18:08:45+00:00
 python               : 3.11.9
 platform             : Windows 10
 database_backend     : SQLite temp file
 enrollments_seeded   : 500 (300 with a consumed entitlement, 200 without)
 scenario             : one academy.session.cancelled event, handled end to end
 outcome              : processed
-elapsed_seconds      : 0.199
+elapsed_seconds      : 0.195
 budget_seconds       : 60.000
 budget_met           : YES
 sql_statements       : 23

@@ -7,7 +7,7 @@ AC1|报名状态 cancelled 条数|30|30|tests/test_ac1_cancel_30.py
 AC1|活动模块 cancel_activity 调用次数|1|1|acad/mocks/activity_module.py
 AC1|活动模块取消的报名 id 数|30|30|acad/mocks/activity_module.py
 AC1|站内通知条数|30|30|tests/test_ac1_cancel_30.py
-AC1|小程序订阅消息条数（20 人已授权）|10|10|tests/test_ac1_cancel_30.py
+AC1|小程序订阅消息条数（10 人已授权）|10|10|tools/emit_evidence.py
 AC1|已录取训练营申请状态|accepted 且 session_cancelled=True|accepted 且 session_cancelled=True|tests/test_ac1_cancel_30.py
 AC2|首次投递后通知发送次数|>0|40|tests/test_ac2_idempotent_notify.py
 AC2|重复投递（共 5 次）后通知发送次数|40|40|tests/test_ac2_idempotent_notify.py
@@ -28,12 +28,12 @@ AC3|改期 29 分钟：更新时间但不通知|2027-02-25T14:29:00+00:00 / 0|20
 AC3|改期 29 分钟是否写 free_cancel_until|否（None）|否（None）|acad/services/reschedule.py
 AC3|同一报名第二次取消的结论|ENROLLMENT_ALREADY_CANCELLED/HTTP 409|ENROLLMENT_ALREADY_CANCELLED/HTTP 409|acad/services/learner_cancel.py
 AC3|并发取消（PostgreSQL 两线程行锁）|1 条退回 + 1 个 ENROLLMENT_ALREADY_CANCELLED/HTTP 409|1 条退回 + 1 个成功 + 1 个拒绝（ENROLLMENT_ALREADY_CANCELLED/HTTP 409）|tests/test_learner_cancel_concurrency.py
-AC4|500 条报名取消处理耗时（秒，性能日志实测）|<= 60|2.373|docs/checks/perf-500.log
+AC4|500 条报名取消处理耗时（秒，性能日志实测）|<= 60|2.291|docs/checks/perf-500.log
 AC4|性能日志所用数据库后端|PostgreSQL 16|PostgreSQL 16 with pgvector|docs/checks/perf-500.log
 AC4|性能日志 SQL 语句数（无 N+1）|<= 40|23|docs/checks/perf-500.log
-AC4|进程内复测耗时（秒，SQLite）|<= 60|0.339|tests/test_ac4_perf_500.py
+AC4|进程内复测耗时（秒，SQLite）|<= 60|0.318|tests/test_ac4_perf_500.py
 AC4|500 条中扣过权益的退回流水条数|300|300|tests/test_ac4_perf_500.py
 AC4|处理结论|processed|processed|tests/test_ac4_perf_500.py
 AC4|通知入队条数|500 站内 + 150 订阅 = 650|650|tests/test_ac4_perf_500.py
 AC4|实测耗时是否满足 60 秒预算|满足|满足|docs/checks/perf-500.log
-AC4|性能日志截图|存在且非空 PNG|perf-500-screenshot.png 26198 字节|docs/checks/perf-500-screenshot.png
+AC4|性能日志截图|存在且非空 PNG|perf-500-screenshot.png 26357 字节|docs/checks/perf-500-screenshot.png

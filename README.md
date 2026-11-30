@@ -61,6 +61,10 @@ provider contract:
 A failing notification channel never rolls back refunds: the row stays `pending_retry` and a later flush
 retries it with the same provider key.
 
+`stats.notifications_sent` counts confirmed outbox rows, not distinct provider sends. On a redelivery that
+re-confirms an already accepted row the counter rises again while the provider key keeps the external send
+count flat, so read it as an outbox progress marker, not as an exactly-once guarantee.
+
 `processed_events` and `activity_cancel_receipts` are internal idempotency/receipt ledgers, not business
 aggregates. Their event-keyed identity and short claim/receipt lifecycle are intentionally append-only:
 a new row is inserted on first claim, existing lifecycle fields are updated as processing progresses, and
