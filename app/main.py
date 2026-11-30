@@ -3,13 +3,15 @@
 from __future__ import annotations
 
 import uuid
+from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from typing import Any
 
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Request
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
+from acad.config import Settings
 from acad.consumers.academy_session_change import handle_event
 from acad.db import make_engine, make_session_factory
 from acad.events import EventFormatError
@@ -18,11 +20,41 @@ from acad.mocks.notifier import NotificationStub
 from acad.models import AcademySession
 from acad.services.learner_cancel import CancelRejected, cancel_enrollment
 
-app = FastAPI(title="academy-session-change", version="1.0.0")
-
 # Composition root. In production both stubs are swapped for the real clients.
 activity_client = ActivityStub()
 notifier_client = NotificationStub()
+
+
+def create_app(*, settings: Settings | None = None, require_database: bool = True) -> FastAPI:
+    """Build the ASGI app with one startup-validated, process-wide engine.
+
+    Settings are resolved once at composition time. Tests can inject Settings and
+    set require_database=False when they deliberately provide a SQLite test URL;
+    the normal service app fails during startup, never on the first request.
+    """
+    runtime = settings or Settings.from_env()
+
+    @asynccontextmanager
+    async def lifespan(application: FastAPI):
+        if require_database and not runtime.database_url.strip():
+            raise RuntimeError("ACAD_DATABASE_URL is required at service startup")
+        engine = None
+        if runtime.database_url.strip():
+            engine = make_engine(runtime.database_url)
+            application.state.engine = engine
+            application.state.session_factory = make_session_factory(engine)
+        try:
+            yield
+        finally:
+            if engine is not None:
+                engine.dispose()
+
+    application = FastAPI(title="academy-session-change", version="1.0.0", lifespan=lifespan)
+    application.state.settings = runtime
+    return application
+
+
+app = create_app()
 
 
 class EventEnvelope(BaseModel):
@@ -38,11 +70,8 @@ class CancelRequest(BaseModel):
     learner_id: uuid.UUID
 
 
-def get_db():
-    from acad.config import Settings
-
-    engine = make_engine(Settings.from_env().database_url)
-    factory = make_session_factory(engine)
+def get_db(request: Request):
+    factory = request.app.state.session_factory
     db = factory()
     try:
         yield db
@@ -56,13 +85,14 @@ def health() -> dict:
 
 
 @app.post("/internal/events/academy")
-def receive_event(env: EventEnvelope, db: Session = Depends(get_db)) -> dict:
+def receive_event(request: Request, env: EventEnvelope, db: Session = Depends(get_db)) -> dict:
     try:
         result = handle_event(
             db,
             env.model_dump(),
             activity=activity_client,
             notifier=notifier_client,
+            settings=request.app.state.settings,
             now=datetime.now(timezone.utc),
         )
     except EventFormatError as exc:

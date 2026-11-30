@@ -13,9 +13,10 @@ consumed entitlement (amount copied from the original debit, in integer fen), le
 `cancelled`, accepted training-camp applications keep `accepted` but get `session_cancelled` and
 `needs_manual_followup`, every learner is notified (inbox for all, mini-program subscription only for
 learners who granted it) |
-| `academy.session.rescheduled` | when the start time moves by at least 30 minutes the session times are
-updated and `free_cancel_until = occurred_at + 48h` is written on the session and on every active
-enrollment; a smaller move leaves the window untouched but still notifies |
+| `academy.session.rescheduled` | every event updates the stored start/end times. When either time moves
+by at least 30 minutes, `free_cancel_until = occurred_at + 48h` is written on the session and on every
+active enrollment and active learners are notified. A smaller move returns `below_threshold`: it leaves
+the free window untouched and sends no notification. |
 
 A learner cancelling inside `free_cancel_until` is refunded regardless of the normal
 `start_at - cancel_deadline_hours` deadline; after the window the normal deadline applies again and a
@@ -26,7 +27,9 @@ selects it with `SELECT ... FOR UPDATE` before it decides anything, so of two si
 writes the refund and the other returns `ENROLLMENT_ALREADY_CANCELLED` (HTTP 409) instead of a 500 or a
 second refund. That behaviour is a property of the database, so
 `tests/test_learner_cancel_concurrency.py` runs it with two real threads on PostgreSQL and skips itself on
-the temporary SQLite backend, which has no row locks.
+the temporary SQLite backend, which has no row locks. `tools/emit_evidence.py` also runs the same two
+threads and a barrier on PostgreSQL; when only SQLite is configured, its evidence row explicitly says
+`未运行（仅 PostgreSQL）` and never substitutes a sequential result.
 
 The refund row of a learner cancellation is keyed on the enrollment itself
 (`uuid5('learner-cancel:<enrollment_id>')`, see `_refund_event_id` in
@@ -36,7 +39,8 @@ same enrollment cannot produce a second refund.
 
 ## Idempotency
 
-Three layers, so a broker redelivery can never double-refund or double-notify:
+Four layers protect business data and make external delivery retry-safe when the adapter honours the
+provider contract:
 
 1. `processed_events.event_id` is the primary key and is claimed before any side effect; the claim row
    is then locked with `SELECT ... FOR UPDATE` until the transaction ends, so a racing consumer waits
@@ -45,9 +49,24 @@ Three layers, so a broker redelivery can never double-refund or double-notify:
    `notification_logs` is unique on `(event_id, enrollment_id, channel)`.
 3. The cancel branch only touches enrollments that are still active, so a second event for the same
    session refunds nothing and notifies nobody.
+4. Every delivery call carries `academy-session-notice:<notification_logs.id>` as its idempotency key.
+   `NotificationStub` keeps a provider-side ledger and returns the first provider reference for the same
+   key, without sending again. `test_ac2_send_then_uncommitted_redelivery_only_sends_once` sends both
+   channels, drops the actual confirmation commit to simulate a crash before it lands, then
+   redelivers and proves the external send count stays unchanged. **A production adapter must persist
+   that key atomically with its side effect, or query the provider before retrying.** Without that
+   contract, a crash after provider acceptance but before the outbox commit remains an at-least-once
+   duplicate window; this repository does not claim the stub can enforce a third party’s contract.
 
 A failing notification channel never rolls back refunds: the row stays `pending_retry` and a later flush
-sends it once.
+retries it with the same provider key.
+
+`processed_events` and `activity_cancel_receipts` are internal idempotency/receipt ledgers, not business
+aggregates. Their event-keyed identity and short claim/receipt lifecycle are intentionally append-only:
+a new row is inserted on first claim, existing lifecycle fields are updated as processing progresses, and
+they are never physically deleted or soft-deleted during normal operation. Keeping the event history
+makes replay, audit and crash recovery explainable, while the business tables retain the common
+`id/org_id/site_id/created_at/created_by/updated_at/deleted_at` columns.
 
 ## Layout
 
@@ -63,10 +82,11 @@ acad/
   services/learner_cancel.py  learner self-service cancel with the free window
   services/notifications.py inbox + subscription channels with retry
   mocks/activity_module.py  activity module stub
-  mocks/notifier.py         notification stub
-app/main.py                 FastAPI surface
-alembic/versions/0001_initial.py   schema migration
-tests/                      AC1..AC4 suites plus the two-thread learner cancel case
+  mocks/notifier.py         notification stub with provider-side idempotency keys
+app/main.py                 FastAPI surface with startup-validated shared engine
+alembic/versions/0001_initial.py   business tables
+alembic/versions/0002_subscription_base_columns.py   subscription audit columns
+tests/                      AC1..AC4, notification crash-window and runtime suites
 tools/emit_evidence.py      regenerates docs/checks/ac-evidence.log
 tools/run_perf.py           regenerates docs/checks/perf-500.log
 ```
@@ -84,9 +104,15 @@ python -m venv .venv
 .venv/Scripts/python -m uvicorn app.main:app --port 8000
 ```
 
-Without `ACAD_DATABASE_URL` the test suite creates a temporary SQLite file and calls
-`Base.metadata.create_all`, so it runs with no external service. With the variable set, `conftest.py` runs
-the real Alembic migration first, so the PostgreSQL path is exercised by the same commands.
+`app.main:create_app` resolves settings once and starts one shared engine in the FastAPI lifespan.
+Starting the service with an empty or whitespace-only `ACAD_DATABASE_URL` fails during startup with
+`ACAD_DATABASE_URL is required at service startup`; request handlers reuse `app.state.engine` and
+`app.state.session_factory`, and shutdown disposes the engine. There is no built-in service database
+fallback.
+
+The test suite is deliberately different: without `ACAD_DATABASE_URL`, `conftest.py` creates a temporary
+SQLite file and calls `Base.metadata.create_all`; with the variable set, it runs the real Alembic
+migration first, so the PostgreSQL path is exercised by the same commands.
 
 ## HTTP surface
 
@@ -100,16 +126,20 @@ the real Alembic migration first, so the PostgreSQL path is exercised by the sam
 ## Evidence
 
 `docs/checks/ac-evidence.log` holds one line per assertion, in the fixed five column form
-`AC编号|状态项|期望值|实测值|证据文件`, and is regenerated by `tools/emit_evidence.py` from a live run so it
-cannot drift from the tests.
+`AC编号|状态项|期望值|实测值|证据文件`, and is regenerated by `tools/emit_evidence.py` from live scenarios;
+values are measured by the generator, and the PostgreSQL concurrency row is produced only by two real
+threads on that backend.
 
 | AC | Scenario | Result |
 | --- | --- | --- |
 | AC1 | cancel a session with 30 enrollments (confirmed, waitlisted and pending review), 20 with a consumed entitlement | one activity call carrying all 30 ids, 20 refund rows, 30 cancelled |
 | AC2 | redeliver the same event five times | notification count unchanged, refunds unchanged |
+| AC2 | cancel 50 enrollments with `ACAD_NOTIFY_BATCH_SIZE=7` | delivery is chunked; all 50 notices and 20 refunds are preserved |
+| AC2 | send both channels, lose the confirmation commit, then redeliver | provider keys deduplicate; each channel is sent once |
 | AC3 | reschedule by 45 minutes, cancel 47h59m later | free window used, refund written |
+| AC3 | reschedule by 29 minutes | times updated, no free window, no notification |
 | AC3 | cancel the same enrollment twice, and twice at the same instant on PostgreSQL | second request is a stable 409, exactly one refund row |
-| AC4 | cancel with 500 enrollments | well inside the 60 second budget |
+| AC4 | cancel with 500 enrollments | well inside the 60 second budget; 500 inbox + 150 authorised subscription notices |
 
 `docs/checks/pytest.log` and `docs/checks/pytest-postgres16.log` are the raw pytest output on SQLite and
 on PostgreSQL 16 with pgvector, `docs/checks/clean-run.log` is a fresh-venv install and run, and
@@ -136,11 +166,11 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/render_log_screenshot.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `ACAD_DATABASE_URL` | _unset_ | SQLAlchemy URL, the only place credentials live |
+| `ACAD_DATABASE_URL` | _unset_ | SQLAlchemy URL, required at service startup; tests may leave it empty for SQLite |
 | `ACAD_RESCHEDULE_THRESHOLD_MINUTES` | 30 | minimum move that opens the free window |
 | `ACAD_FREE_CANCEL_HOURS` | 48 | length of the free window |
 | `ACAD_CANCEL_DEADLINE_HOURS` | 24 | normal cancellation deadline before the start time |
-| `ACAD_NOTIFY_BATCH_SIZE` | 200 | notification rows per flush |
+| `ACAD_NOTIFY_BATCH_SIZE` | 500 | maximum outbox rows per delivery chunk; with the consumer caller-owned commit it does not change notice counts |
 
 No secret, credential or host address is stored in this repository; everything sensitive comes from the
 environment.

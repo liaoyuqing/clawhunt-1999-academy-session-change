@@ -12,6 +12,11 @@ def new_uuid() -> uuid.UUID:
     return uuid.uuid4()
 
 
+def notification_key(log_id: uuid.UUID | str) -> str:
+    """Stable provider key derived from an immutable notification outbox row id."""
+    return f"academy-session-notice:{log_id}"
+
+
 class BaseColumns:
     """Columns every business table carries: id, org_id, site_id and the audit trio."""
 

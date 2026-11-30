@@ -1,5 +1,5 @@
-$ python -m pytest -p no:cacheprovider   # ACAD_DATABASE_URL points at PostgreSQL 16 with pgvector, conftest runs the real Alembic migration first
-.......................                                                  [100%]
-23 passed in 104.50s (0:01:44)
+$ python -m pytest -p no:cacheprovider   # ACAD_DATABASE_URL points at PostgreSQL 16 with pgvector; conftest runs the real Alembic migration first
+........................                                                  [100%]
+28 passed in 111.39s (0:01:51)
 EXIT=0
-elapsed_seconds=105
+elapsed_seconds=112

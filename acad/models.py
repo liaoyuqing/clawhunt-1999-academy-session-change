@@ -19,7 +19,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column
 
 from .db import Base
-from .ids import BaseColumns, new_uuid
+from .ids import BaseColumns
 
 
 class AcademySession(Base, BaseColumns):
@@ -111,13 +111,12 @@ class TrainingCampApplication(Base, BaseColumns):
     needs_manual_followup: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
 
 
-class NotificationSubscription(Base):
+class NotificationSubscription(Base, BaseColumns):
     """Mini program subscription grant. An absent row means no grant."""
 
     __tablename__ = "notification_subscriptions"
     __table_args__ = (UniqueConstraint("learner_id", "template_key", name="uq_subscription_learner_tpl"),)
 
-    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=new_uuid)
     learner_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
     template_key: Mapped[str] = mapped_column(String(64), nullable=False)
     granted_at: Mapped[object] = mapped_column(DateTime(timezone=True), nullable=False)

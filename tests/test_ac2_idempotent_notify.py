@@ -7,10 +7,13 @@ the first delivery; refund rows are still 20, not 40.
 from __future__ import annotations
 
 import uuid
+from dataclasses import replace
 
+import pytest
 from sqlalchemy import func, select
 
 from acad.consumers.academy_session_change import handle_event
+from acad.services import notifications
 from acad.models import (
     EntitlementRefund,
     NotificationLog,
@@ -180,3 +183,81 @@ def test_ac2_notification_channel_unique_index_blocks_double_send(db, activity, 
             raise AssertionError("duplicate notification log was accepted")
     finally:
         pass
+
+def test_ac2_crash_between_business_and_provider_send_does_not_lose_refunds(db, activity, notifier, settings):
+    """If no send happened yet, redelivery sends the still-pending outbox normally."""
+    session = _seed(db, n_paid=1, n_unpaid=0)
+    env = envelope(session, event_id="evt-ac2-before-send-crash")
+    handle_event(db, env, activity=activity, notifier=notifier, settings=settings, commit=False)
+    db.commit()
+    assert notifier.count() == 0
+    assert db.scalar(select(func.count()).select_from(EntitlementRefund)) == 1
+
+    result = handle_event(db, env, activity=activity, notifier=notifier, settings=settings)
+    assert result.outcome == "duplicated"
+    assert notifier.count() == 2
+    assert all(row.status == "sent" for row in db.execute(select(NotificationLog)).scalars())
+
+
+def test_ac2_send_then_uncommitted_redelivery_only_sends_once(db, activity, notifier, settings, monkeypatch):
+    """Provider accepts both sends, the confirmation commit is lost, then redelivery retries."""
+    session = _seed(db, n_paid=1, n_unpaid=0)
+    env = envelope(session, event_id="evt-ac2-uncommitted-window")
+    original_commit = db.commit
+    commit_calls = {"n": 0}
+
+    def lose_confirmation_commit():
+        commit_calls["n"] += 1
+        if commit_calls["n"] == 2:
+            # The provider has accepted both messages, but the transaction that
+            # would persist status=sent never reaches the database.
+            raise RuntimeError("simulated crash before confirmation commit")
+        return original_commit()
+
+    monkeypatch.setattr(db, "commit", lose_confirmation_commit)
+    with pytest.raises(RuntimeError, match="simulated crash before confirmation commit"):
+        handle_event(db, env, activity=activity, notifier=notifier, settings=settings)
+    assert notifier.count() == 2
+    assert notifier.count("inbox") == notifier.count("miniprogram_subscription") == 1
+    assert db.scalar(select(func.count()).select_from(EntitlementRefund)) == 1
+    rows = db.execute(select(NotificationLog)).scalars().all()
+    assert len(rows) == 2 and all(row.status == "pending" and row.provider_ref is None for row in rows)
+    baseline = notifier.count()
+    provider_refs = {(m.channel, m.provider_ref) for m in notifier.sent}
+
+    monkeypatch.setattr(db, "commit", original_commit)
+    result = handle_event(db, env, activity=activity, notifier=notifier, settings=settings)
+    assert result.outcome == "duplicated"
+    assert notifier.count() == baseline
+    assert {(m.channel, m.provider_ref) for m in notifier.sent} == provider_refs
+    rows = db.execute(select(NotificationLog)).scalars().all()
+    assert len(rows) == 2 and all(row.status == "sent" for row in rows)
+    assert {row.provider_ref for row in rows} == {ref for _, ref in provider_refs}
+    assert db.scalar(select(func.count()).select_from(EntitlementRefund)) == 1
+    assert activity.call_count == 1
+
+
+def test_ac2_notify_batch_size_bounds_chunks_without_dropping_rows(db, activity, notifier, settings, monkeypatch):
+    """The configured batch size bounds flush calls but preserves all 50 notices."""
+    session = _seed(db)
+    env = envelope(session, event_id="evt-ac2-batch-size")
+    original_flush = notifications.flush
+    chunk_sizes = []
+
+    def measured_flush(db_arg, notifier_arg, logs, now, *, commit=False):
+        chunk_sizes.append(len(logs))
+        return original_flush(db_arg, notifier_arg, logs, now, commit=commit)
+
+    monkeypatch.setattr(notifications, "flush", measured_flush)
+    result = handle_event(
+        db, env, activity=activity, notifier=notifier,
+        settings=replace(settings, notify_batch_size=7),
+    )
+
+    assert result.outcome == "processed"
+    assert sum(chunk_sizes) == 50
+    assert len(chunk_sizes) == 8
+    assert max(chunk_sizes) == 7
+    assert notifier.count() == 50
+    assert db.scalar(select(func.count()).select_from(NotificationLog)) == 50
+    assert db.scalar(select(func.count()).select_from(EntitlementRefund)) == 20

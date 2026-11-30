@@ -150,13 +150,20 @@ def test_ac3_regular_deadline_rejects_without_reschedule(db, activity, notifier,
     db.rollback()
 
 
-def test_ac3_reschedule_below_threshold_grants_no_free_window(db, activity, notifier, settings):
+def test_ac3_reschedule_below_threshold_updates_times_but_does_not_notify(db, activity, notifier, settings):
     session, learners = _session_with_learners(db)
+    old_start, old_end = session.start_at, session.end_at
     r = _reschedule(db, session, activity, notifier, settings, minutes=29, event_id="evt-ac3-0029")
     assert r.stats["threshold_met"] is False
+    assert r.stats["skipped_reason"] == "below_threshold"
     assert r.stats["free_cancel_until"] is None
+    assert r.stats["notifications_queued"] == 0
+    assert r.stats["enrollments_notified"] == 0
     db.refresh(session)
+    assert _iso(session.start_at) == _iso(old_start + timedelta(minutes=29))
+    assert _iso(session.end_at) == _iso(old_end + timedelta(minutes=29))
     assert session.free_cancel_until is None
+    assert notifier.count() == 0
     for e in learners:
         db.refresh(e)
         assert e.free_cancel_until is None

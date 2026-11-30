@@ -1,7 +1,7 @@
 $ python -m pytest -p no:cacheprovider   # no ACAD_DATABASE_URL: fresh temporary SQLite, no external service
-......................s                                                  [100%]
+...........................s                                          [100%]
 =========================== short test summary info ===========================
 SKIPPED [1] tests/test_learner_cancel_concurrency.py:29: row locks are a PostgreSQL behaviour; SQLite has no SELECT ... FOR UPDATE
-22 passed, 1 skipped in 2.76s
+27 passed, 1 skipped in 3.71s
 EXIT=0
-elapsed_seconds=2.8
+elapsed_seconds=3.8

@@ -174,6 +174,11 @@ def add_enrollment(db, session, *, status="confirmed", paid_fen=None, learner=No
                 learner_id=learner_id,
                 template_key="academy_session_change",
                 granted_at=T0,
+                org_id=session.org_id,
+                site_id=session.site_id,
+                created_at=T0,
+                created_by="fixture",
+                updated_at=T0,
             )
         )
     db.flush()
@@ -260,6 +265,11 @@ def add_enrollments_bulk(db, session, *, paid, unpaid, subscribed_every=2, base_
             "learner_id": row["learner_id"],
             "template_key": "academy_session_change",
             "granted_at": T0,
+            "org_id": org,
+            "site_id": site,
+            "created_at": T0,
+            "created_by": "fixture",
+            "updated_at": T0,
         }
         for i, row in enumerate(enroll_rows)
         if i < paid and subscribed_every and i % subscribed_every == 0

@@ -93,7 +93,9 @@ def handle_event(
     if not claimed:
         # A redelivery also finishes any delivery a previous run could not confirm.
         if commit:
-            notifications.dispatch_pending(db, notifier, event_id=ev.event_id, now=now)
+            notifications.dispatch_pending(
+                db, notifier, event_id=ev.event_id, now=now, batch_size=settings.notify_batch_size
+            )
             db.commit()
         return EventResult(ev.event_id, "duplicated", {"skipped_reason": "duplicated"}, 0)
 
@@ -121,7 +123,9 @@ def handle_event(
         # 1. business side effects commit first (refunds, statuses, outbox rows)
         db.commit()
         # 2. delivery runs in its own transaction, after that commit
-        delivered = notifications.dispatch_pending(db, notifier, event_id=ev.event_id, now=now)
+        delivered = notifications.dispatch_pending(
+            db, notifier, event_id=ev.event_id, now=now, batch_size=settings.notify_batch_size
+        )
         if delivered.queued:
             stats.notifications_sent = delivered.sent
             if hasattr(stats, "notifications_outstanding"):

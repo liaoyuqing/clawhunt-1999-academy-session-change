@@ -18,7 +18,7 @@ class Settings:
     free_cancel_window: timedelta = timedelta(hours=48)
     # Default regular cancellation deadline when the session has no explicit value.
     default_cancel_deadline_hours: int = 24
-    # Notification flush chunk; keeps a single transaction bounded for 500+ learners.
+    # Maximum outbox rows per delivery chunk. It never changes notice counts.
     notify_batch_size: int = 500
 
     def __post_init__(self) -> None:

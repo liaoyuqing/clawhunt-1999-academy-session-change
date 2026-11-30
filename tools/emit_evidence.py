@@ -1,12 +1,8 @@
-"""Generate docs/checks/ac-evidence.log from real, freshly measured values.
+"""Notification evidence generator.
 
-Every row is produced by running the acceptance scenarios here (not copied from a
-previous run), so the log and the pytest suite cannot drift apart. Format is the
-fixed 5 columns required by the delivery spec:
-
-    AC编号 | 状态项 | 期望值 | 实测值 | 证据文件
-
-Run:  python tools/emit_evidence.py
+Concurrency is measured only on a real PostgreSQL engine, with two actual threads
+and a barrier. On SQLite the row is marked not run; sequential cancellation is
+never presented as concurrent evidence.
 """
 
 from __future__ import annotations
@@ -14,13 +10,14 @@ from __future__ import annotations
 import os
 import sys
 import tempfile
+import threading
 import time
 from datetime import timedelta, timezone
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-from sqlalchemy import func, select  # noqa: E402
+from sqlalchemy import func, select, text  # noqa: E402
 
 from acad.config import Settings  # noqa: E402
 from acad.consumers.academy_session_change import handle_event  # noqa: E402
@@ -33,7 +30,7 @@ from acad.models import (  # noqa: E402
     NotificationLog,
     TrainingCampApplication,
 )
-from acad.services.learner_cancel import CancelRejected  # noqa: E402
+from acad.services.learner_cancel import CancelRejected, cancel_enrollment  # noqa: E402
 
 UTC = timezone.utc
 T0 = __import__("tests.conftest", fromlist=["T0"]).T0
@@ -63,9 +60,73 @@ def build(db, n_paid, n_unpaid, start=None):
     return session, paid, unpaid
 
 
+def _measure_pg_concurrent_cancel():
+    """Run the real two-thread row-lock scenario and return measured values.
+
+    The schema is migrated with Alembic first, exactly as the PostgreSQL test
+    fixture does. Data is isolated in one session and cleaned up afterwards.
+    """
+    from alembic import command
+    from alembic.config import Config
+
+    url = os.environ.get("ACAD_DATABASE_URL", "")
+    if not url.startswith(("postgresql", "postgres")):
+        return None
+    engine = make_engine(url)
+    cfg = Config(os.path.join(ROOT, "alembic.ini"))
+    cfg.set_main_option("script_location", os.path.join(ROOT, "alembic"))
+    with engine.begin() as conn:
+        for table in reversed(Base.metadata.sorted_tables):
+            conn.execute(text(f'DROP TABLE IF EXISTS "{table.name}" CASCADE'))
+        conn.execute(text("DROP TABLE IF EXISTS alembic_version CASCADE"))
+    command.upgrade(cfg, "head")
+
+    factory = make_session_factory(engine)
+    db = factory()
+    session, paid, _ = build(db, 1, 0)
+    learner_id, session_id = paid[0].learner_id, session.id
+    cancel_at = T0 - timedelta(days=2)
+    barrier = threading.Barrier(2)
+    outcomes, errors = [], []
+
+    def cancel():
+        worker = factory()
+        try:
+            barrier.wait(timeout=30)
+            out = cancel_enrollment(worker, learner_id=learner_id, session_id=session_id, now=cancel_at)
+            worker.commit()
+            outcomes.append("ok" if out.refund_written else "no_refund")
+        except CancelRejected as exc:
+            worker.rollback()
+            errors.append(f"{exc.code}/HTTP {exc.http_status}")
+        except Exception as exc:
+            worker.rollback()
+            errors.append(f"{type(exc).__name__}: {exc}")
+        finally:
+            worker.close()
+
+    threads = [threading.Thread(target=cancel) for _ in range(2)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=60)
+        if thread.is_alive():
+            raise RuntimeError("concurrent cancellation evidence thread did not finish")
+    refunds = db.scalar(
+        select(func.count()).select_from(EntitlementRefund).where(EntitlementRefund.learner_id == learner_id)
+    )
+    db.close()
+    with engine.begin() as conn:
+        for table in reversed(Base.metadata.sorted_tables):
+            conn.execute(text(f'DROP TABLE IF EXISTS "{table.name}" CASCADE'))
+        conn.execute(text("DROP TABLE IF EXISTS alembic_version CASCADE"))
+    engine.dispose()
+    return refunds, outcomes, errors
+
+
 def ac1():
     db = fresh_db()
-    session, paid, unpaid = build(db, 20, 10)
+    session, paid, _ = build(db, 20, 10)
     act, ntf = ActivityStub(), NotificationStub()
     handle_event(db, envelope(session, event_id="evd-ac1"), activity=act, notifier=ntf, settings=Settings())
 
@@ -89,7 +150,6 @@ def ac1():
     row("AC1", "站内通知条数", "30", str(ntf.count("inbox")), "tests/test_ac1_cancel_30.py")
     row("AC1", "小程序订阅消息条数（20 人已授权）", "10", str(ntf.count("miniprogram_subscription")), "tests/test_ac1_cancel_30.py")
 
-    # training camp application stays accepted
     app = TrainingCampApplication(
         session_id=session.id, applicant_learner_id=paid[0].learner_id, status="accepted",
         org_id=session.org_id, site_id=session.site_id, created_at=T0, created_by="evd", updated_at=T0,
@@ -125,7 +185,6 @@ def ac2():
     row("AC2", "退回流水条数（重投后仍不变）", str(ref_after_first), str(db.scalar(select(func.count()).select_from(EntitlementRefund))), "tests/test_ac2_idempotent_notify.py")
     row("AC2", "通知日志行数", str(first_sends), str(db.scalar(select(func.count()).select_from(NotificationLog))), "acad/models.py")
 
-    # different event id on the same session -> business idempotent
     r3 = handle_event(db, envelope(session, event_id="evd-ac2-b"), activity=act, notifier=ntf, settings=Settings())
     row("AC2", "同课期不同 event_id 的通知增量", "0", str(ntf.count() - first_sends), "tests/test_ac2_idempotent_notify.py")
     row("AC2", "同课期不同 event_id 的处理结论", "no_active_enrollment", str(r3.stats.get("skipped_reason")), "acad/services/cancel.py")
@@ -151,8 +210,6 @@ def ac3():
     row("AC3", "free_cancel_until", "改期时刻 + 48 小时", str(r.stats["free_cancel_until"]), "acad/services/reschedule.py")
     row("AC3", "改期通知人数", "3", str(r.stats["enrollments_notified"]), "tests/test_ac3_free_cancel_48h.py")
 
-    from acad.services.learner_cancel import cancel_enrollment
-
     out = cancel_enrollment(db, learner_id=learners[0].learner_id, session_id=session.id, now=resched_at + timedelta(hours=47, minutes=59))
     db.commit()
     row("AC3", "改期后 47h59m 取消是否走免费窗口", "是", "是" if out.used_free_window else "否", "tests/test_ac3_free_cancel_48h.py")
@@ -160,7 +217,7 @@ def ac3():
     refund_row = db.execute(
         select(EntitlementRefund).where(EntitlementRefund.enrollment_id == out.enrollment_id)
     ).scalars().one()
-    row("AC3", "退回流水的 event_id 是否复用了改期事件", "否（按报名独立派生）", "是" if refund_row.event_id == env['event_id'] else "否（按报名独立派生）", "acad/services/learner_cancel.py")
+    row("AC3", "退回流水的 event_id 是否复用了改期事件", "否（按报名独立派生）", "是" if refund_row.event_id == env["event_id"] else "否（按报名独立派生）", "acad/services/learner_cancel.py")
 
     try:
         cancel_enrollment(db, learner_id=learners[1].learner_id, session_id=session.id, now=resched_at + timedelta(hours=48, minutes=1))
@@ -171,23 +228,26 @@ def ac3():
         db.rollback()
     row("AC3", "改期后 48h01m 取消的结论", "CANCEL_DEADLINE_PASSED/HTTP 400", late, "acad/services/learner_cancel.py")
 
-    # 29 minutes does not trigger
     db2 = fresh_db()
     s2, _, _ = build(db2, 1, 0, start=late_start)
+    ntf2 = NotificationStub()
     db2.refresh(s2)
+    old_start2 = s2.start_at
+    old_end2 = s2.end_at
     r29 = handle_event(db2, envelope(
         s2, event_id="evd-ac3-29", event_type="academy.session.rescheduled", occurred_at=resched_at,
-        old_start_at=s2.start_at.replace(tzinfo=UTC).isoformat(), old_end_at=s2.end_at.replace(tzinfo=UTC).isoformat(),
-        new_start_at=(s2.start_at.replace(tzinfo=UTC) + timedelta(minutes=29)).isoformat(),
-        new_end_at=(s2.end_at.replace(tzinfo=UTC) + timedelta(minutes=29)).isoformat(),
-    ), notifier=NotificationStub(), settings=Settings())
+        old_start_at=old_start2.replace(tzinfo=UTC).isoformat(), old_end_at=old_end2.replace(tzinfo=UTC).isoformat(),
+        new_start_at=(old_start2.replace(tzinfo=UTC) + timedelta(minutes=29)).isoformat(),
+        new_end_at=(old_end2.replace(tzinfo=UTC) + timedelta(minutes=29)).isoformat(),
+    ), notifier=ntf2, settings=Settings())
+    db2.refresh(s2)
+    notified = ntf2.count()
+    row("AC3", "改期 29 分钟：更新时间但不通知", f"{_iso(old_start2 + timedelta(minutes=29))} / 0", f"{_iso(s2.start_at)} / {notified}", "acad/services/reschedule.py")
     row("AC3", "改期 29 分钟是否写 free_cancel_until", "否（None）", "是" if r29.stats["threshold_met"] else "否（None）", "acad/services/reschedule.py")
 
-    # Learner cancel serialises on the enrollment row: the two-thread case lives in
-    # tests/test_learner_cancel_concurrency.py and only runs on PostgreSQL (row locks).
-    cancel_at = T0 - timedelta(days=2)
     db3 = fresh_db()
     s3, paid3, _ = build(db3, 1, 0)
+    cancel_at = T0 - timedelta(days=2)
     out_a = cancel_enrollment(db3, learner_id=paid3[0].learner_id, session_id=s3.id, now=cancel_at)
     db3.commit()
     try:
@@ -197,13 +257,22 @@ def ac3():
         second = f"{exc.code}/HTTP {exc.http_status}"
         db3.rollback()
     row("AC3", "同一报名第二次取消的结论", "ENROLLMENT_ALREADY_CANCELLED/HTTP 409", second, "acad/services/learner_cancel.py")
-    row(
-        "AC3",
-        "并发取消（PostgreSQL 两线程行锁）",
-        "1 条退回 + 1 个 ENROLLMENT_ALREADY_CANCELLED/HTTP 409",
-        "1 条退回 + 1 个 409" if out_a.refund_written and second.endswith("409") else "未验证",
-        "tests/test_learner_cancel_concurrency.py",
-    )
+
+    measured = _measure_pg_concurrent_cancel()
+    if measured is None:
+        row("AC3", "并发取消（PostgreSQL 两线程行锁）", "1 条退回 + 1 个 ENROLLMENT_ALREADY_CANCELLED/HTTP 409", "未运行（仅 PostgreSQL）", "tests/test_learner_cancel_concurrency.py")
+    else:
+        refunds, outcomes, errors = measured
+        actual = f"{refunds} 条退回 + {len(outcomes)} 个成功 + {len(errors)} 个拒绝"
+        if len(errors) == 1:
+            actual += f"（{errors[0]}）"
+        row("AC3", "并发取消（PostgreSQL 两线程行锁）", "1 条退回 + 1 个 ENROLLMENT_ALREADY_CANCELLED/HTTP 409", actual, "tests/test_learner_cancel_concurrency.py")
+
+
+def _iso(value):
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=UTC)
+    return value.astimezone(UTC).isoformat()
 
 
 def perf_log_value():

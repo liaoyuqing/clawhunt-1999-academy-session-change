@@ -1,11 +1,16 @@
-"""Notification fan-out for both channels with two layers of idempotency.
+"""Notification fan-out for both channels with layered idempotency.
 
 Layer 1 (business): only enrollments not yet cancelled in this run are notified,
 so a second cancel event with a different event_id notifies nobody.
 Layer 2 (storage): (event_id, enrollment_id, channel) is unique; rows already
-present are skipped and never re-sent to the provider stub.
+committed for a completed event are skipped. If a delivery confirmation is lost,
+the same immutable row id is retried with the same provider idempotency key.
 Layer 3 (locking): dispatch_pending selects the pending rows FOR UPDATE, so two
 consumers racing on the same event serialise and the loser finds status sent.
+Layer 4 (provider): the immutable notification_logs.id is sent as a stable
+idempotency key. A production adapter must persist or query that key atomically so
+a crash after acceptance but before the sent marker commits still cannot duplicate
+the external side effect. The stub keeps this provider-side ledger in memory.
 """
 
 from __future__ import annotations
@@ -17,6 +22,7 @@ from datetime import datetime
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from ..ids import notification_key
 from ..models import AcademyEnrollment, AcademySession, NotificationLog, NotificationSubscription
 
 SUBSCRIPTION_TEMPLATE = "academy_session_change"
@@ -64,6 +70,7 @@ def _granted_templates(db: Session, learner_ids: list[uuid.UUID]) -> set[uuid.UU
         select(NotificationSubscription.learner_id).where(
             NotificationSubscription.template_key == SUBSCRIPTION_TEMPLATE,
             NotificationSubscription.revoked_at.is_(None),
+            NotificationSubscription.deleted_at.is_(None),
             NotificationSubscription.learner_id.in_(learner_ids),
         )
     ).scalars()
@@ -132,6 +139,10 @@ def flush(db: Session, notifier, logs: list[NotificationLog], now: datetime, *, 
             result.skipped_duplicate += 1
             continue
         try:
+            # The immutable outbox row id is the provider idempotency key on every
+            # retry. The business commit may crash after the provider accepted the
+            # message but before the sent marker commits; the adapter deduplicates it.
+            idem_key = notification_key(log.id)
             if log.channel == "miniprogram_subscription":
                 ref = notifier.send_subscription_message(
                     log.learner_id,
@@ -139,10 +150,14 @@ def flush(db: Session, notifier, logs: list[NotificationLog], now: datetime, *, 
                     {"thing1": log.title, "thing2": log.body, "time3": format_when(now)},
                     event_id=log.event_id,
                     enrollment_id=log.enrollment_id,
+                    idempotency_key=idem_key,
                 )
                 result.subscription_sent += 1
             else:
-                ref = notifier.write_inbox_notice(log.event_id, log.enrollment_id, log.learner_id, log.title, log.body)
+                ref = notifier.write_inbox_notice(
+                    log.event_id, log.enrollment_id, log.learner_id, log.title, log.body,
+                    idempotency_key=idem_key,
+                )
                 result.inbox_sent += 1
             log.status = "sent"
             log.provider_ref = str(ref)[:120]
@@ -157,7 +172,7 @@ def flush(db: Session, notifier, logs: list[NotificationLog], now: datetime, *, 
 
 
 def dispatch_pending(
-    db: Session, notifier, *, event_id: str, now: datetime, commit: bool = False
+    db: Session, notifier, *, event_id: str, now: datetime, commit: bool = False, batch_size: int = 500
 ) -> NotifyResult:
     """Deliver the rows the business transaction committed, in a separate transaction.
 
@@ -166,10 +181,9 @@ def dispatch_pending(
     provider outage leaves rows pending or pending_retry for the next dispatch, and a
     lost confirmation can never delete an already committed refund.
 
-    This function never commits by itself: it flushes nothing and leaves the decision
-    to the caller (handle_event commits after it, so the sent markers land together
-    with the stats row). Pass commit=True only when the delivery is the whole unit of
-    work.
+    Batch size bounds each delivery chunk. With commit=False every chunk stays in
+    the caller transaction and the caller commits once; with commit=True each chunk
+    commits separately. The chunk size never changes how many notices are delivered.
     """
     if notifier is None:
         return NotifyResult()
@@ -186,5 +200,16 @@ def dispatch_pending(
     )
     if not logs:
         return NotifyResult()
-    result = flush(db, notifier, logs, now, commit=commit)
-    return result
+    size = max(1, int(batch_size))
+    total = NotifyResult()
+    for offset in range(0, len(logs), size):
+        part = flush(db, notifier, logs[offset:offset + size], now, commit=False)
+        total.queued += part.queued
+        total.sent += part.sent
+        total.skipped_duplicate += part.skipped_duplicate
+        total.failed += part.failed
+        total.subscription_sent += part.subscription_sent
+        total.inbox_sent += part.inbox_sent
+        if commit:
+            db.commit()
+    return total

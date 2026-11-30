@@ -58,6 +58,8 @@ def handle(
 
     moved = max(abs(_minutes(new_start - old_start)), abs(_minutes(new_end - old_end)))
 
+    # A move always updates the stored times. Below the threshold it does not
+    # open a free window and does not notify anybody.
     session.start_at = new_start
     session.end_at = new_end
     session.updated_at = now
