@@ -1,13 +1,27 @@
-# clean-room rerun: fresh export of the public repo into an empty directory, then a brand new venv
-# source: codeload tarball https://codeload.github.com/liaoyuqing/clawhunt-1999-academy-session-change/tar.gz/e01b0fe (commit e01b0fe, 49 tracked files, extracted with --strip-components=1)
+# clean-room rerun: fresh codeload export of the public R3 code commit into an empty directory, then a brand new venv
+# source: https://codeload.github.com/liaoyuqing/clawhunt-1999-academy-session-change/tar.gz/a11df6d (commit a11df6d, 49 tracked files)
 # python: Python 3.11.9   (.venv created from the interpreter already on this machine)
-# codeload tarball  (elapsed_seconds: 0.9, exit: 0, bytes: 121611)
-# tar -xzf --strip-components=1  (exit: 0)
+# codeload tarball  (elapsed_seconds: 0.8, exit: 0, bytes: 112883)
+# tar -xzf --strip-components=1  (exit: 0, files: 49)
 # python -m venv .venv  (elapsed_seconds: 9.1, exit: 0)
-# .venv/Scripts/python -m pip install -r requirements.txt -r requirements-dev.txt  (elapsed_seconds: 22.6, exit: 0)
-# .venv/Scripts/python -m pytest -p no:cacheprovider  (elapsed_seconds: 5.7 wall, no ACAD_DATABASE_URL)
+# .venv/Scripts/python -m pip install -r requirements.txt -r requirements-dev.txt  (elapsed_seconds: 24.1, exit: 0)
+# .venv/Scripts/python -m pytest -p no:cacheprovider  (elapsed_seconds: 6.4 wall, no ACAD_DATABASE_URL)
 ...........................s                                         [100%]
-=========================== short test summary info ===========================
+=========================== short test summary info ============================
 SKIPPED [1] tests/test_learner_cancel_concurrency.py:29: row locks are a PostgreSQL behaviour; SQLite has no SELECT ... FOR UPDATE
-27 passed, 1 skipped in 4.26s
+27 passed, 1 skipped in 4.38s
 EXIT=0
+# PostgreSQL 16.16 + pgvector 0.8.7, same fresh directory and venv
+# .venv/Scripts/python -m pytest tests --timeout=120  (elapsed_seconds: 113.6 wall)
+............................                                             [100%]
+28 passed in 112.16s (0:01:52)
+EXIT=0
+# .venv/Scripts/python tools/run_perf.py  (PostgreSQL 16 + pgvector, elapsed_seconds wall: 7.8)
+elapsed_seconds      : 2.258
+budget_seconds       : 60.000
+budget_met           : YES
+sql_statements       : 23
+refund_rows          : 300
+enrollments_cancelled: 500
+notification_rows    : 650 (500 inbox + 150 subscription = 650 expected)
+result               : PASS
