@@ -31,8 +31,9 @@ same enrollment cannot produce a second refund.
 
 Three layers, so a broker redelivery can never double-refund or double-notify:
 
-1. `processed_events.event_id` is the primary key and is claimed before any side effect; a redelivery
-   returns `outcome=duplicated` immediately.
+1. `processed_events.event_id` is the primary key and is claimed before any side effect; the claim row
+   is then locked with `SELECT ... FOR UPDATE` until the transaction ends, so a racing consumer waits
+   instead of half-applying, and a redelivery returns `outcome=duplicated` immediately.
 2. `entitlement_refunds` is unique on `(event_id, enrollment_id)` and on `debit_entry_id`;
    `notification_logs` is unique on `(event_id, enrollment_id, channel)`.
 3. The cancel branch only touches enrollments that are still active, so a second event for the same
@@ -97,7 +98,7 @@ cannot drift from the tests.
 
 | AC | Scenario | Result |
 | --- | --- | --- |
-| AC1 | cancel a session with 30 enrollments, 20 with a consumed entitlement | 20 refund rows, 30 cancelled, 1 activity call |
+| AC1 | cancel a session with 30 enrollments (confirmed, waitlisted and pending review), 20 with a consumed entitlement | one activity call carrying all 30 ids, 20 refund rows, 30 cancelled |
 | AC2 | redeliver the same event five times | notification count unchanged, refunds unchanged |
 | AC3 | reschedule by 45 minutes, cancel 47h59m later | free window used, refund written |
 | AC4 | cancel with 500 enrollments | well inside the 60 second budget |

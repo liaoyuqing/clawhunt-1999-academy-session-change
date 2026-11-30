@@ -64,6 +64,11 @@ def _claim(db: Session, ev: AcademyEvent, now: datetime) -> bool:
         # Lost the race: another consumer already owns this event.
         db.rollback()
         return False
+    # Serialise on the claim row: a racing consumer blocks here until this
+    # transaction ends, so the duplicate sees a finished, committed claim.
+    db.execute(select(ProcessedEvent.event_id)
+               .where(ProcessedEvent.event_id == ev.event_id)
+               .with_for_update())
     return True
 
 

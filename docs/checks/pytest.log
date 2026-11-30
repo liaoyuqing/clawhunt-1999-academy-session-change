@@ -1,6 +1,5 @@
-﻿# pytest on SQLite backend (no ACAD_DATABASE_URL)
-$ python -m pytest tests   # started 2026-11-30T14:59:28.1412350+08:00
+﻿$ python -m pytest tests   # no ACAD_DATABASE_URL: temporary SQLite database
 ......................                                                   [100%]
-22 passed in 6.51s
+22 passed in 1.79s
 EXIT=0
-elapsed_seconds=7.4
+elapsed_seconds=2.6
