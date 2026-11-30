@@ -1,5 +1,5 @@
-﻿$ python -m pytest tests   # no ACAD_DATABASE_URL: temporary SQLite database
+﻿$ python -m pytest -p no:cacheprovider   # no ACAD_DATABASE_URL: fresh temporary SQLite, no external service
 ......................                                                   [100%]
-22 passed in 2.49s
+22 passed in 8.79s
 EXIT=0
-elapsed_seconds=3.3
+elapsed_seconds=9.6

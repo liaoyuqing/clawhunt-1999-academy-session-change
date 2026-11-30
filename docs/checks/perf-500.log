@@ -1,12 +1,12 @@
 academy session cancel: 500 enrollment performance run
-timestamp_utc        : 2026-11-30T08:14:27+00:00
+timestamp_utc        : 2026-11-30T08:37:58+00:00
 python               : 3.11.9
 platform             : Windows 10
 database_backend     : PostgreSQL 16 with pgvector (ACAD_DATABASE_URL)
 enrollments_seeded   : 500 (300 with a consumed entitlement, 200 without)
 scenario             : one academy.session.cancelled event, handled end to end
 outcome              : processed
-elapsed_seconds      : 2.121
+elapsed_seconds      : 2.141
 budget_seconds       : 60.000
 budget_met           : YES
 sql_statements       : 23
