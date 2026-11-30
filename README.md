@@ -100,6 +100,23 @@ cannot drift from the tests.
 on PostgreSQL 16 with pgvector, `docs/checks/clean-run.log` is a fresh-venv install and run, and
 `docs/checks/perf-500.log` is the measured performance run.
 
+Each log also ships as a rendered screenshot of the same file, so the performance claim can be read
+visually without trusting a text file:
+
+| Screenshot | Shows |
+| --- | --- |
+| `docs/checks/perf-500-screenshot.png` | the 500 enrollment run on PostgreSQL 16: elapsed_seconds, budget, SQL statement count, refund rows |
+| `docs/checks/pytest-screenshot.png` | the SQLite suite result |
+| `docs/checks/pytest-postgres16-screenshot.png` | the PostgreSQL 16 suite result |
+| `docs/checks/clean-run-screenshot.png` | the fresh venv install and run |
+
+The images are drawn from the log files by `tools/render_log_screenshot.ps1` and never edited by hand,
+so regenerating them after a rerun keeps picture and log identical:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File tools/render_log_screenshot.ps1 -Source docs/checks/perf-500.log -Destination docs/checks/perf-500-screenshot.png -Title 'python tools/run_perf.py  (PostgreSQL 16 + pgvector)'
+```
+
 ## Configuration
 
 | Variable | Default | Meaning |

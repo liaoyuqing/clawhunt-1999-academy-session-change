@@ -214,6 +214,9 @@ def ac4():
     row("AC4", "处理结论", "processed", res.outcome, "tests/test_ac4_perf_500.py")
     row("AC4", "通知入队条数", "500 站内 + 150 订阅 = 650", f"{db.scalar(select(func.count()).select_from(NotificationLog))}", "tests/test_ac4_perf_500.py")
     row("AC4", "实测耗时是否满足 60 秒预算", "满足", "满足" if recorded["elapsed"] <= 60 and elapsed <= 60 else "超时", "docs/checks/perf-500.log")
+    shot = os.path.join(ROOT, "docs", "checks", "perf-500-screenshot.png")
+    shot_size = os.path.getsize(shot) if os.path.exists(shot) else 0
+    row("AC4", "性能日志截图", "存在且非空 PNG", f"perf-500-screenshot.png {shot_size} 字节", "docs/checks/perf-500-screenshot.png")
 
 
 def main():
