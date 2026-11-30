@@ -1,24 +1,24 @@
 # clean-room rerun: fresh codeload export of the public code commit into an empty directory, then a brand new venv
-# source: https://codeload.github.com/liaoyuqing/clawhunt-1999-academy-session-change/tar.gz/685d23a (commit 685d23a, 49 tracked files)
-# the final delivery HEAD can be a later docs-only commit adding this evidence file and screenshot; no application code changes
+# source: https://codeload.github.com/liaoyuqing/clawhunt-1999-academy-session-change/tar.gz/1a2f4ee (commit 1a2f4ee, 49 tracked files)
+# the final delivery HEAD is a later docs-only evidence commit based on this exact run; application code is unchanged
 # python: Python 3.11.9   (.venv created from the interpreter already on this machine)
-# codeload tarball  (elapsed_seconds: 0.8, exit: 0, bytes: 135148)
+# codeload tarball  (elapsed_seconds: 1.6, exit: 0, bytes: 139150)
 # tar -xzf --strip-components=1  (exit: 0, files: 49)
-# python -m venv .venv  (elapsed_seconds: 8.6, exit: 0)
-# .venv/Scripts/python -m pip install -r requirements.txt -r requirements-dev.txt  (elapsed_seconds: 23.2, exit: 0)
-# .venv/Scripts/python -m pytest -p no:cacheprovider  (elapsed_seconds: 9.3 wall, no ACAD_DATABASE_URL)
+# python -m venv .venv  (elapsed_seconds: 9.8, exit: 0)
+# .venv/Scripts/python -m pip install -r requirements.txt -r requirements-dev.txt  (elapsed_seconds: 24.4, exit: 0)
+# .venv/Scripts/python -m pytest -p no:cacheprovider  (elapsed_seconds: 5.4 wall, no ACAD_DATABASE_URL)
 ...........................s                                         [100%]
 =========================== short test summary info ============================
 SKIPPED [1] tests/test_learner_cancel_concurrency.py:29: row locks are a PostgreSQL behaviour; SQLite has no SELECT ... FOR UPDATE
-27 passed, 1 skipped in 7.78s
+27 passed, 1 skipped in 3.95s
 EXIT=0
 # PostgreSQL 16.16 + pgvector 0.8.7, same fresh directory and venv
-# .venv/Scripts/python -m pytest tests --timeout=120  (elapsed_seconds: 112.4 wall)
+# .venv/Scripts/python -m pytest tests --timeout=120  (elapsed_seconds: 114.8 wall)
 ............................                                             [100%]
-28 passed in 111.12s (0:01:51)
+28 passed in 113.61s (0:01:53)
 EXIT=0
-# .venv/Scripts/python tools/run_perf.py  (PostgreSQL 16 + pgvector, elapsed_seconds wall: 7.9)
-elapsed_seconds      : 2.285
+# .venv/Scripts/python tools/run_perf.py  (PostgreSQL 16 + pgvector, elapsed_seconds wall: 8.0)
+elapsed_seconds      : 2.258
 budget_seconds       : 60.000
 budget_met           : YES
 sql_statements       : 23
