@@ -150,3 +150,28 @@ def flush(db: Session, notifier, logs: list[NotificationLog], now: datetime) -> 
             log.status = "pending_retry"
             result.failed += 1
     return result
+
+def dispatch_pending(db: Session, notifier, *, event_id: str, now: datetime) -> NotifyResult:
+    """Deliver the rows the business transaction committed, in a separate transaction.
+
+    The cancel/reschedule transaction only writes outbox rows with status pending;
+    nothing is delivered inside it. Delivery runs after that commit, so a crash or a
+    provider outage leaves rows pending or pending_retry for the next dispatch, and a
+    lost confirmation can never delete an already committed refund.
+    """
+    if notifier is None:
+        return NotifyResult()
+    logs = list(
+        db.execute(
+            select(NotificationLog)
+            .where(
+                NotificationLog.event_id == event_id,
+                NotificationLog.status.in_(("pending", "pending_retry")),
+            )
+            .order_by(NotificationLog.created_at, NotificationLog.id)
+        ).scalars()
+    )
+    if not logs:
+        return NotifyResult()
+    result = flush(db, notifier, logs, now)
+    return result

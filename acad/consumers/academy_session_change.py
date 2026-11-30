@@ -28,6 +28,7 @@ from ..config import Settings
 from ..events import CANCELLED, RESCHEDULED, AcademyEvent
 from ..models import ProcessedEvent
 from ..services import cancel as cancel_service
+from ..services import notifications
 from ..services import reschedule as reschedule_service
 
 
@@ -85,6 +86,10 @@ def handle_event(
 
     claimed = _claim(db, ev, now)
     if not claimed:
+        # A redelivery also finishes any delivery a previous run could not confirm.
+        if commit:
+            notifications.dispatch_pending(db, notifier, event_id=ev.event_id, now=now)
+            db.commit()
         return EventResult(ev.event_id, "duplicated", {"skipped_reason": "duplicated"}, 0)
 
     try:
@@ -106,8 +111,19 @@ def handle_event(
         claim.finished_at = now
         claim.status = "done"
         claim.stats_json = stats.to_json()
-        if commit:
-            db.commit()
+        if not commit:
+            return EventResult(ev.event_id, "processed", stats.__dict__, stats.duration_ms)
+        # 1. business side effects commit first (refunds, statuses, outbox rows)
+        db.commit()
+        # 2. delivery runs in its own transaction, after that commit
+        delivered = notifications.dispatch_pending(db, notifier, event_id=ev.event_id, now=now)
+        if delivered.queued:
+            stats.notifications_sent = delivered.sent
+            if hasattr(stats, "notifications_outstanding"):
+                stats.notifications_outstanding = delivered.failed
+            claim = db.get(ProcessedEvent, ev.event_id)
+            claim.stats_json = stats.to_json()
+        db.commit()
         return EventResult(ev.event_id, "processed", stats.__dict__, stats.duration_ms)
     except Exception:
         db.rollback()

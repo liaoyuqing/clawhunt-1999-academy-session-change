@@ -164,7 +164,8 @@ def handle(
         actor=ACTOR,
     )
     db.flush()
-    sent = notifications.flush(db, notifier, logs, now)
+    # Delivery is deliberately not part of this transaction: rows stay pending and
+    # the consumer dispatches them after commit (see notifications.dispatch_pending).
 
     return CancelStats(
         event_id=ev.event_id,
@@ -175,7 +176,7 @@ def handle(
         learning_records_cancelled=int(lr or 0),
         training_applications_marked=len(apps),
         notifications_queued=len(logs),
-        notifications_sent=sent.sent,
-        notifications_outstanding=sent.failed,
+        notifications_sent=0,
+        notifications_outstanding=len(logs),
         duration_ms=0,
     )

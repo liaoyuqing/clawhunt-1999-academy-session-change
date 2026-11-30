@@ -104,7 +104,7 @@ def handle(
         actor=ACTOR,
     )
     db.flush()
-    sent = notifications.flush(db, notifier, logs, now)
+    # Outbox only; the consumer delivers these rows after the commit.
     return RescheduleStats(
         event_id=ev.event_id,
         session_id=str(session.id),
@@ -113,7 +113,7 @@ def handle(
         free_cancel_until=free_until.isoformat(),
         enrollments_notified=len(enrollments),
         notifications_queued=len(logs),
-        notifications_sent=sent.sent,
+        notifications_sent=0,
         duration_ms=0,
     )
 

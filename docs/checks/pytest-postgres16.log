@@ -1,7 +1,7 @@
 ﻿# pytest on PostgreSQL 16 + pgvector, tables created by the real Alembic migration
 # DSN arrives through ACAD_DATABASE_URL only (never stored in the repo)
-$ python -m pytest tests   # started 2026-11-30T14:24:33.3037819+08:00
+$ python -m pytest tests   # started 2026-11-30T14:59:51.1437706+08:00
 ......................                                                   [100%]
-22 passed in 80.12s (0:01:20)
+22 passed in 82.99s (0:01:22)
 EXIT=0
-elapsed_seconds=81.4
+elapsed_seconds=84.1
