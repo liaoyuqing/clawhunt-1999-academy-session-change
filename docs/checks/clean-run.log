@@ -1,8 +1,8 @@
 ﻿# clean-room rerun: git archive --format=zip of this commit extracted into an empty directory, then a brand new venv
-# source: git archive of commit 8721abe0 (only tracked files, no venv, no caches)
+# source: git archive of commit d310431a (only tracked files, no venv, no caches)
 # python: Python 3.11.9
-# pip install -r requirements.txt  (elapsed_seconds: 21, exit: 0)
-# python -m pytest tests  (elapsed_seconds: 2.5)
+# pip install -r requirements.txt  (elapsed_seconds: 25.6, exit: 0)
+# python -m pytest tests  (elapsed_seconds: 11.4)
 ......................                                                   [100%]
-22 passed in 1.50s
+22 passed in 9.58s
 EXIT=0
