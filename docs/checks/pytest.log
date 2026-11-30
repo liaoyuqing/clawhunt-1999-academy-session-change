@@ -1,0 +1,4 @@
+﻿# command: python -m pytest tests -q (SQLite temp database)
+# elapsed_seconds: 9.5
+......................                                                   [100%]
+EXIT=0

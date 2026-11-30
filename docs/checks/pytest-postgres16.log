@@ -1,0 +1,4 @@
+﻿# command: ACAD_DATABASE_URL=<postgres> python -m pytest tests -q (PostgreSQL 16 + pgvector, Alembic migration 0001)
+# elapsed_seconds: 88.8
+......................                                                   [100%]
+EXIT=0

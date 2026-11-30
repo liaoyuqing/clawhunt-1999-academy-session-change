@@ -1,0 +1,13 @@
+# virtualenvs and build artefacts
+.venv/
+clean/
+.clean-venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# local only: never commit credentials or scratch databases
+.env
+.pg-dsn.txt
+*.db
+*.sqlite3
