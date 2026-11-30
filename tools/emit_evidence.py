@@ -157,6 +157,10 @@ def ac3():
     db.commit()
     row("AC3", "改期后 47h59m 取消是否走免费窗口", "是", "是" if out.used_free_window else "否", "tests/test_ac3_free_cancel_48h.py")
     row("AC3", "改期后 47h59m 取消是否退回权益", "是", "是" if out.refund_written else "否", "tests/test_ac3_free_cancel_48h.py")
+    refund_row = db.execute(
+        select(EntitlementRefund).where(EntitlementRefund.enrollment_id == out.enrollment_id)
+    ).scalars().one()
+    row("AC3", "退回流水的 event_id 是否复用了改期事件", "否（按报名独立派生）", "是" if refund_row.event_id == env['event_id'] else "否（按报名独立派生）", "acad/services/learner_cancel.py")
 
     try:
         cancel_enrollment(db, learner_id=learners[1].learner_id, session_id=session.id, now=resched_at + timedelta(hours=48, minutes=1))

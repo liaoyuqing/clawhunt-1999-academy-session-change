@@ -21,6 +21,12 @@ A learner cancelling inside `free_cancel_until` is refunded regardless of the no
 `start_at - cancel_deadline_hours` deadline; after the window the normal deadline applies again and a
 late cancellation is rejected with `CANCEL_DEADLINE_PASSED` (HTTP 400).
 
+The refund row of a learner cancellation is keyed on the enrollment itself
+(`uuid5('learner-cancel:<enrollment_id>')`, see `_refund_event_id` in
+`acad/services/learner_cancel.py`), never on the event that opened the window, so a reschedule and a
+later cancellation can never collide on `(event_id, enrollment_id)` and a second cancel request for the
+same enrollment cannot produce a second refund.
+
 ## Idempotency
 
 Three layers, so a broker redelivery can never double-refund or double-notify:

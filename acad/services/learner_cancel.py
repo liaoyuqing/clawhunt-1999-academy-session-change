@@ -30,6 +30,16 @@ class CancelOutcome:
     cancel_deadline: datetime
 
 
+def _refund_event_id(enrollment_id: uuid.UUID, cancelling_event_id: str | None) -> str:
+    """Stable idempotency key for the learner refund, independent of any course event.
+
+    The key is derived from the enrollment alone, so a reschedule that granted the
+    free window and a later learner cancel never share an event_id, and two cancel
+    requests for the same enrollment collapse onto one refund row.
+    """
+    return str(uuid.uuid5(uuid.NAMESPACE_URL, f"learner-cancel:{enrollment_id}"))
+
+
 def _aware(value: datetime) -> datetime:
     return value if value.tzinfo is not None else value.replace(tzinfo=timezone.utc)
 
@@ -82,7 +92,7 @@ def cancel_enrollment(
             session_id=session.id,
             org_id=session.org_id,
             site_id=session.site_id,
-            event_id=event_id or f"learner-cancel-{enrollment.id}",
+            event_id=_refund_event_id(enrollment.id, event_id),
             plans=refunds.plan(db, [enrollment]),
             now=now,
             actor=actor,

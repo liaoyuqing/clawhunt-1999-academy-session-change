@@ -97,6 +97,10 @@ def test_ac3_reschedule_45min_then_cancel_within_48h_refunds(db, activity, notif
         select(EntitlementRefund).where(EntitlementRefund.enrollment_id == outcome.enrollment_id)
     ).scalars().all()
     assert len(refunds) == 1 and refunds[0].amount_fen == learners[0].paid_amount
+    # The reschedule event_id must not be reused as the refund key, otherwise the
+    # refund row would collide with any row carrying the same (event_id, enrollment).
+    assert refunds[0].event_id != r.event_id
+    assert refunds[0].debit_entry_id == learners[0].entitlement_entry_id
 
 
 # Deadline-sensitive cases use a session that starts only 36 hours after the
