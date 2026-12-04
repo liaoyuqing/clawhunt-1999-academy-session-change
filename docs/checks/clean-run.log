@@ -1,33 +1,33 @@
 # clean-room rerun: fresh codeload export of the public code commit into an empty directory, then a brand new venv
-# source: https://codeload.github.com/liaoyuqing/clawhunt-1999-academy-session-change/tar.gz/44550ee7946039a66e2dea9d8b7e80deb10d0043 (commit 44550ee)
-# this tree carries the cancel_reason summary (A), its channel tests (B) and the evidence rows that cite this very run (C);
-# the delivery HEAD on top of it is a docs-only commit that only rewrites this log and its screenshot (application code identical)
+# source: https://codeload.github.com/liaoyuqing/clawhunt-1999-academy-session-change/tar.gz/72d8db0 (commit 72d8db0)
+# this tree is the delivered tree at 72d8db0 (its application code is identical to 44550ee: A the cancel_reason summary, B the two channel tests, C the evidence rows);
+# the docs-only commit on top of it only rewrites this log and its screenshot; the application code is untouched
 # python: 3.11.9   (.venv created from the interpreter already on this machine)
-# codeload tarball     (elapsed_seconds: 7.23, exit: 0, bytes: 144501)
-# tar -xzf --strip-components=1  (elapsed_seconds: 0.32, exit: 0, files: 50)
-# python -m venv .venv  (elapsed_seconds: 17.66, exit: 0)
-# .venv/Scripts/python -m pip install -r requirements.txt -r requirements-dev.txt  (elapsed_seconds: 38.46, exit: 0)
-# .venv/Scripts/python -m pytest -p no:cacheprovider  (no ACAD_DATABASE_URL)  (elapsed_seconds wall: 9.32)
+# codeload tarball     (elapsed_seconds: 10.77, exit: 0, bytes: 365731)
+# tar -xzf --strip-components=1  (elapsed_seconds: 0.10, exit: 0, files: 50)
+# python -m venv .venv  (elapsed_seconds: 11.63, exit: 0)
+# .venv/Scripts/python -m pip install -r requirements.txt -r requirements-dev.txt  (elapsed_seconds: 32.84, exit: 0)
+# .venv/Scripts/python -m pytest -p no:cacheprovider  (no ACAD_DATABASE_URL)  (elapsed_seconds wall: 10.13)
 ..............................s                                          [100%]
 =========================== short test summary info ===========================
 SKIPPED [1] tests\test_learner_cancel_concurrency.py:29: row locks are a PostgreSQL behaviour; SQLite has no SELECT ... FOR UPDATE
-30 passed, 1 skipped in 5.47s
+30 passed, 1 skipped in 6.95s
 EXIT=0
 # PostgreSQL 16.16 + pgvector 0.8.7, same fresh directory and venv
-# .venv/Scripts/python -m pytest tests -p no:cacheprovider  (PostgreSQL 16 + pgvector)  (elapsed_seconds wall: 280.32)
+# .venv/Scripts/python -m pytest tests -p no:cacheprovider  (PostgreSQL 16 + pgvector)  (elapsed_seconds wall: 272.37)
 ...............................                                          [100%]
-31 passed in 276.18s (0:04:36)
+31 passed in 270.96s (0:04:30)
 EXIT=0
-# .venv/Scripts/python tools/run_perf.py  (PostgreSQL 16 + pgvector)  (elapsed_seconds wall: 17.14)
+# .venv/Scripts/python tools/run_perf.py  (PostgreSQL 16 + pgvector)  (elapsed_seconds wall: 16.09)
 academy session cancel: 500 enrollment performance run
-timestamp_utc        : 2026-12-04T15:37:45+00:00
+timestamp_utc        : 2026-12-04T16:04:43+00:00
 python               : 3.11.9
 platform             : Windows 10
 database_backend     : PostgreSQL 16 with pgvector (ACAD_DATABASE_URL)
 enrollments_seeded   : 500 (300 with a consumed entitlement, 200 without)
 scenario             : one academy.session.cancelled event, handled end to end
 outcome              : processed
-elapsed_seconds      : 3.311
+elapsed_seconds      : 3.777
 budget_seconds       : 60.000
 budget_met           : YES
 sql_statements       : 23
@@ -40,8 +40,8 @@ INFO  [alembic.runtime.migration] Will assume transactional DDL.
 INFO  [alembic.runtime.migration] Running upgrade  -> 0001_initial, initial academy session change tables
 INFO  [alembic.runtime.migration] Running upgrade 0001_initial -> 0002_subscription_base_columns, add common business columns to notification subscriptions
 EXIT=0
-# .venv/Scripts/python tools/emit_evidence.py  (PostgreSQL 16 + pgvector)  (elapsed_seconds wall: 25.17)
-wrote 41 assertion rows to E:\AI接单\Clawhunt\delivery\work\1999\clean-room-44550ee\docs\checks\ac-evidence.log
+# .venv/Scripts/python tools/emit_evidence.py  (PostgreSQL 16 + pgvector)  (elapsed_seconds wall: 19.12)
+wrote 41 assertion rows to E:\AI接单\Clawhunt\delivery\work\1999\clean-room-72d8db0\docs\checks\ac-evidence.log
 AC编号|状态项|期望值|实测值|证据文件
 AC1|报名总数|30|30|tests/test_ac1_cancel_30.py
 AC1|退回流水条数|20|20|tests/test_ac1_cancel_30.py
@@ -75,10 +75,10 @@ AC3|改期 29 分钟：更新时间但不通知|2027-02-25T14:29:00+00:00 / 0|20
 AC3|改期 29 分钟是否写 free_cancel_until|否（None）|否（None）|acad/services/reschedule.py
 AC3|同一报名第二次取消的结论|ENROLLMENT_ALREADY_CANCELLED/HTTP 409|ENROLLMENT_ALREADY_CANCELLED/HTTP 409|acad/services/learner_cancel.py
 AC3|并发取消（PostgreSQL 两线程行锁）|1 条退回 + 1 个 ENROLLMENT_ALREADY_CANCELLED/HTTP 409|1 条退回 + 1 个成功 + 1 个拒绝（ENROLLMENT_ALREADY_CANCELLED/HTTP 409）|tests/test_learner_cancel_concurrency.py
-AC4|500 条报名取消处理耗时（秒，性能日志实测）|<= 60|3.311|docs/checks/perf-500.log
+AC4|500 条报名取消处理耗时（秒，性能日志实测）|<= 60|3.777|docs/checks/perf-500.log
 AC4|性能日志所用数据库后端|PostgreSQL 16|PostgreSQL 16 with pgvector|docs/checks/perf-500.log
 AC4|性能日志 SQL 语句数（无 N+1）|<= 40|23|docs/checks/perf-500.log
-AC4|进程内复测耗时（秒，SQLite）|<= 60|0.697|tests/test_ac4_perf_500.py
+AC4|进程内复测耗时（秒，SQLite）|<= 60|0.342|tests/test_ac4_perf_500.py
 AC4|500 条中扣过权益的退回流水条数|300|300|tests/test_ac4_perf_500.py
 AC4|处理结论|processed|processed|tests/test_ac4_perf_500.py
 AC4|通知入队条数|500 站内 + 150 订阅 = 650|650|tests/test_ac4_perf_500.py
