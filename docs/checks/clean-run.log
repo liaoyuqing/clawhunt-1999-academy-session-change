@@ -41,7 +41,7 @@ INFO  [alembic.runtime.migration] Running upgrade  -> 0001_initial, initial acad
 INFO  [alembic.runtime.migration] Running upgrade 0001_initial -> 0002_subscription_base_columns, add common business columns to notification subscriptions
 EXIT=0
 # .venv/Scripts/python tools/emit_evidence.py  (PostgreSQL 16 + pgvector)  (elapsed_seconds wall: 19.12)
-wrote 41 assertion rows to E:\AI接单\Clawhunt\delivery\work\1999\clean-room-72d8db0\docs\checks\ac-evidence.log
+wrote 41 assertion rows to docs/checks/ac-evidence.log (inside the clean room work tree)
 AC编号|状态项|期望值|实测值|证据文件
 AC1|报名总数|30|30|tests/test_ac1_cancel_30.py
 AC1|退回流水条数|20|20|tests/test_ac1_cancel_30.py

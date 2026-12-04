@@ -352,7 +352,7 @@ def main():
     lines += ["|".join(r) for r in ROWS]
     with open(out, "w", encoding="utf-8", newline="\n") as fh:
         fh.write("\n".join(lines) + "\n")
-    print(f"wrote {len(ROWS)} assertion rows to {out}")
+    print(f"wrote {len(ROWS)} assertion rows to docs/checks/ac-evidence.log")
     for line in lines:
         print(line)
 

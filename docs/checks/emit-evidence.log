@@ -1,4 +1,4 @@
-wrote 41 assertion rows to E:\AI接单\Clawhunt\delivery\work\1999\repo\docs\checks\ac-evidence.log
+wrote 41 assertion rows to docs/checks/ac-evidence.log
 AC编号|状态项|期望值|实测值|证据文件
 AC1|报名总数|30|30|tests/test_ac1_cancel_30.py
 AC1|退回流水条数|20|20|tests/test_ac1_cancel_30.py
