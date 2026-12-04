@@ -204,11 +204,16 @@ def ac2():
     for _ in range(3):
         handle_event(db, env, activity=act, notifier=ntf, settings=Settings())
 
-    row("AC2", "首次投递后通知发送次数（20 已付全订阅 + 10 未付，同 AC2 用例 seed）", "50", str(first_sends), "tools/emit_evidence.py")
-    row("AC2", "重复投递（共 5 次）后通知发送次数", "50", str(ntf.count()), "tools/emit_evidence.py")
+    # Every value below is measured by this script in the run logged to
+    # docs/checks/emit-evidence.log, on the same seed the test suite uses, so the
+    # recorded number and the assertion in tests/test_ac2_idempotent_notify.py:49-51
+    # are the same measurement instead of two different datasets.
+    src = "docs/checks/emit-evidence.log（tools/emit_evidence.py 本次运行）"
+    row("AC2", "首次投递后通知发送次数（seed 同 tests/test_ac2_idempotent_notify.py::_seed：20 已付全订阅 + 10 未付）", "50（30 站内 + 20 订阅，tests/test_ac2_idempotent_notify.py:49-51 断言）", str(first_sends), src)
+    row("AC2", "重复投递（共 5 次）后通知发送次数（同上 seed 与本脚本）", "50", str(ntf.count()), src)
     row("AC2", "重复投递结果标识", "duplicated", r2.outcome, "acad/consumers/academy_session_change.py")
-    row("AC2", "退回流水条数（重投后仍不变）", str(ref_after_first), str(db.scalar(select(func.count()).select_from(EntitlementRefund))), "tests/test_ac2_idempotent_notify.py")
-    row("AC2", "通知日志行数", "50", str(db.scalar(select(func.count()).select_from(NotificationLog))), "tools/emit_evidence.py")
+    row("AC2", "退回流水条数（重投后仍不变，同上 seed 与本脚本）", "20", str(db.scalar(select(func.count()).select_from(EntitlementRefund))), src)
+    row("AC2", "通知日志行数（同上 seed 与本脚本）", "50", str(db.scalar(select(func.count()).select_from(NotificationLog))), src)
 
     r3 = handle_event(db, envelope(session, event_id="evd-ac2-b"), activity=act, notifier=ntf, settings=Settings())
     row("AC2", "同课期不同 event_id 的通知增量", "0", str(ntf.count() - first_sends), "tests/test_ac2_idempotent_notify.py")
