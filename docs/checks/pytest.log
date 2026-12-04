@@ -1,5 +1,5 @@
-...........................s                                             [100%]
+..............................s                                          [100%]
 =========================== short test summary info ===========================
 SKIPPED [1] tests\test_learner_cancel_concurrency.py:29: row locks are a PostgreSQL behaviour; SQLite has no SELECT ... FOR UPDATE
-27 passed, 1 skipped in 3.02s
+30 passed, 1 skipped in 6.02s
 EXIT=0

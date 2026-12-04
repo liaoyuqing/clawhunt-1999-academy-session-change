@@ -31,6 +31,12 @@ from ..services import cancel as cancel_service
 from ..services import notifications
 from ..services import reschedule as reschedule_service
 
+# Upstream contract: a cancellation carries a human readable reason on the event
+# body under ``cancel_reason`` (documented in README, Inbound event contract).
+DEFAULT_CANCEL_REASON = "课期取消"
+CANCEL_REASON_FIELD = "cancel_reason"
+CANCEL_REASON_MAX_CHARS = 120
+
 
 @dataclass
 class EventResult:
@@ -38,6 +44,23 @@ class EventResult:
     outcome: str
     stats: dict
     duration_ms: int
+
+
+def _cancel_reason_summary(ev: AcademyEvent, fallback: str) -> str:
+    """Return the reason carried by the cancel event, or the fallback text.
+
+    The reason is read from the event body (``cancel_reason``). It is collapsed to a
+    single line and truncated so it always fits the notification template; only when
+    the event carries no usable reason does the caller fallback apply.
+    """
+    raw = ev.get(CANCEL_REASON_FIELD)
+    if isinstance(raw, str):
+        text = " ".join(raw.split())
+        if text:
+            if len(text) > CANCEL_REASON_MAX_CHARS:
+                text = text[:CANCEL_REASON_MAX_CHARS].rstrip() + "…"
+            return text
+    return fallback
 
 
 def _claim(db: Session, ev: AcademyEvent, now: datetime) -> bool:
@@ -79,7 +102,7 @@ def handle_event(
     activity=None,
     notifier=None,
     settings: Settings | None = None,
-    reason_summary: str = "课期取消",
+    reason_summary: str = DEFAULT_CANCEL_REASON,
     now: datetime | None = None,
     commit: bool = True,
 ) -> EventResult:
@@ -88,6 +111,7 @@ def handle_event(
     settings = settings or Settings.from_env()
     now = _aware(now or datetime.now(timezone.utc))
     ev = AcademyEvent.parse(raw)
+    reason_summary = _cancel_reason_summary(ev, reason_summary)
 
     claimed = _claim(db, ev, now)
     if not claimed:

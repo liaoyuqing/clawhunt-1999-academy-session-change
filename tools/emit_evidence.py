@@ -52,9 +52,12 @@ def fresh_db():
     return make_session_factory(eng)()
 
 
-def build(db, n_paid, n_unpaid, start=None):
+def build(db, n_paid, n_unpaid, start=None, subscribed_all=False):
     session = make_session_row(db, start=start or T0, cancel_deadline_hours=24)
-    paid = [add_enrollment(db, session, paid_fen=9800 + i, subscribed=(i % 2 == 0)) for i in range(n_paid)]
+    paid = [
+        add_enrollment(db, session, paid_fen=9800 + i, subscribed=(True if subscribed_all else i % 2 == 0))
+        for i in range(n_paid)
+    ]
     unpaid = [add_enrollment(db, session) for _ in range(n_unpaid)]
     db.commit()
     return session, paid, unpaid
@@ -166,10 +169,32 @@ def ac1():
     fresh = db.execute(select(TrainingCampApplication).where(TrainingCampApplication.session_id == session2.id)).scalars().one()
     row("AC1", "已录取训练营申请状态", "accepted 且 session_cancelled=True", f"{fresh.status} 且 session_cancelled={fresh.session_cancelled}", "tests/test_ac1_cancel_30.py")
 
+    # Cancellation reason carried on the event must reach both notice channels; a body
+    # without one must fall back to the fixed default copy.
+    reason_text = "主讲老师临时住院，课程整体取消"
+    db4 = fresh_db()
+    s4, paid4, unpaid4 = build(db4, 1, 1, subscribed_all=True)
+    ntf4 = NotificationStub()
+    handle_event(db4, envelope(s4, event_id="evd-ac1-reason", cancel_reason=reason_text), activity=ActivityStub(), notifier=ntf4, settings=Settings())
+    inbox_body = next(m.body for m in ntf4.sent if m.channel == "inbox")
+    sub_body = next(m.body for m in ntf4.sent if m.channel == "miniprogram_subscription")
+    row("AC1", "事件带 cancel_reason 时站内文案含原因摘要", reason_text, "含" if reason_text in inbox_body else "不含", "tools/emit_evidence.py")
+    row("AC1", "事件带 cancel_reason 时订阅文案含原因摘要", reason_text, "含" if reason_text in sub_body else "不含", "tools/emit_evidence.py")
+
+    db5 = fresh_db()
+    s5, _, _ = build(db5, 1, 0, subscribed_all=True)
+    ntf5 = NotificationStub()
+    handle_event(db5, envelope(s5, event_id="evd-ac1-noreason"), activity=ActivityStub(), notifier=ntf5, settings=Settings())
+    default_body = next(m.body for m in ntf5.sent if m.channel == "inbox")
+    row("AC1", "事件无 cancel_reason 时文案回退默认", "取消原因：课期取消", "取消原因：课期取消" if "取消原因：课期取消" in default_body else "未回退", "tools/emit_evidence.py")
+
 
 def ac2():
+    # Same dataset as tests/test_ac2_idempotent_notify.py::_seed: 20 paid learners who
+    # all granted the subscription plus 10 unpaid learners, so the measured send count
+    # (30 inbox + 20 subscription = 50) is the exact value that suite asserts.
     db = fresh_db()
-    session, _, _ = build(db, 20, 10)
+    session, _, _ = build(db, 20, 10, subscribed_all=True)
     act, ntf = ActivityStub(), NotificationStub()
     env = envelope(session, event_id="evd-ac2")
     handle_event(db, env, activity=act, notifier=ntf, settings=Settings())
@@ -179,11 +204,11 @@ def ac2():
     for _ in range(3):
         handle_event(db, env, activity=act, notifier=ntf, settings=Settings())
 
-    row("AC2", "首次投递后通知发送次数", ">0", str(first_sends), "tests/test_ac2_idempotent_notify.py")
-    row("AC2", "重复投递（共 5 次）后通知发送次数", str(first_sends), str(ntf.count()), "tests/test_ac2_idempotent_notify.py")
+    row("AC2", "首次投递后通知发送次数（20 已付全订阅 + 10 未付，同 AC2 用例 seed）", "50", str(first_sends), "tools/emit_evidence.py")
+    row("AC2", "重复投递（共 5 次）后通知发送次数", "50", str(ntf.count()), "tools/emit_evidence.py")
     row("AC2", "重复投递结果标识", "duplicated", r2.outcome, "acad/consumers/academy_session_change.py")
     row("AC2", "退回流水条数（重投后仍不变）", str(ref_after_first), str(db.scalar(select(func.count()).select_from(EntitlementRefund))), "tests/test_ac2_idempotent_notify.py")
-    row("AC2", "通知日志行数", str(first_sends), str(db.scalar(select(func.count()).select_from(NotificationLog))), "acad/models.py")
+    row("AC2", "通知日志行数", "50", str(db.scalar(select(func.count()).select_from(NotificationLog))), "tools/emit_evidence.py")
 
     r3 = handle_event(db, envelope(session, event_id="evd-ac2-b"), activity=act, notifier=ntf, settings=Settings())
     row("AC2", "同课期不同 event_id 的通知增量", "0", str(ntf.count() - first_sends), "tests/test_ac2_idempotent_notify.py")

@@ -165,3 +165,70 @@ def refunds_of(db, session):
     from acad.models import EntitlementRefund
 
     return db.execute(select(EntitlementRefund).where(EntitlementRefund.session_id == session.id)).scalars().all()
+
+
+def test_ac1_cancel_reason_from_event_is_in_both_channels(db, activity, notifier, settings):
+    """A cancellation that carries a reason must print that reason in the notice copy."""
+    session = make_session_row(db)
+    paid = add_enrollment(db, session, paid_fen=5800, subscribed=True)
+    add_enrollment(db, session)
+    db.commit()
+
+    reason = "主讲老师临时住院，课程整体取消"
+    handle_event(
+        db,
+        envelope(session, event_id="evt-ac1-reason-1", cancel_reason=reason),
+        activity=activity,
+        notifier=notifier,
+        settings=settings,
+    )
+
+    inbox = [m for m in notifier.sent if m.channel == "inbox"]
+    subs = [m for m in notifier.sent if m.channel == "miniprogram_subscription"]
+    assert len(inbox) == 2 and len(subs) == 1
+    assert reason in inbox[0].body
+    assert reason in subs[0].body
+    assert "课期取消" not in inbox[0].body
+    assert session.course_name in inbox[0].body and "原定" in inbox[0].body
+
+
+def test_ac1_cancel_without_reason_uses_default_copy(db, activity, notifier, settings):
+    """When the event carries no reason, the default cancellation text is used."""
+    session = make_session_row(db)
+    paid = add_enrollment(db, session, paid_fen=5800, subscribed=True)
+    db.commit()
+
+    handle_event(
+        db,
+        envelope(session, event_id="evt-ac1-reason-2"),
+        activity=activity,
+        notifier=notifier,
+        settings=settings,
+    )
+
+    inbox = [m for m in notifier.sent if m.channel == "inbox"]
+    subs = [m for m in notifier.sent if m.channel == "miniprogram_subscription"]
+    assert len(inbox) == 1 and len(subs) == 1
+    assert "取消原因：课期取消" in inbox[0].body
+    assert "取消原因：课期取消" in subs[0].body
+
+
+def test_ac1_long_cancel_reason_is_truncated(db, activity, notifier, settings):
+    """An overlong reason is collapsed and truncated instead of blowing the template."""
+    session = make_session_row(db)
+    add_enrollment(db, session, paid_fen=5800)
+    db.commit()
+
+    reason = "场地" + "原因" * 200
+    handle_event(
+        db,
+        envelope(session, event_id="evt-ac1-reason-3", cancel_reason=reason),
+        activity=activity,
+        notifier=notifier,
+        settings=settings,
+    )
+
+    body = notifier.sent[0].body
+    assert "场地" in body
+    assert body.count("原因") < 200
+    assert "…" in body

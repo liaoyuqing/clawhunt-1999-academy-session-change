@@ -12,7 +12,8 @@ learning records and training-camp applications consistent, and notifies every a
 consumed entitlement (amount copied from the original debit, in integer fen), learning records move to
 `cancelled`, accepted training-camp applications keep `accepted` but get `session_cancelled` and
 `needs_manual_followup`, every learner is notified (inbox for all, mini-program subscription only for
-learners who granted it) |
+learners who granted it); the notice text carries the event `cancel_reason` summary, or `课期取消` when the
+body has none |
 | `academy.session.rescheduled` | every event updates the stored start/end times. When either time moves
 by at least 30 minutes, `free_cancel_until = occurred_at + 48h` is written on the session and on every
 active enrollment and active learners are notified. A smaller move returns `below_threshold`: it leaves
@@ -36,6 +37,20 @@ The refund row of a learner cancellation is keyed on the enrollment itself
 `acad/services/learner_cancel.py`), never on the event that opened the window, so a reschedule and a
 later cancellation can never collide on `(event_id, enrollment_id)` and a second cancel request for the
 same enrollment cannot produce a second refund.
+
+## Inbound event contract
+
+Both events accept the nested `payload` form and the flat top-level form; the consumer flattens both into
+one body mapping before handling (`acad/events.py::_merge_payload`).
+
+| Event | Body field | Meaning |
+| --- | --- | --- |
+| `academy.session.cancelled` | `cancel_reason` | Human readable cancellation reason supplied by the upstream academy service. It is collapsed to one line and truncated to 120 characters (`…` appended) before it is written into the inbox notice and the mini-program subscription message as the `取消原因` summary. When the field is missing or blank the copy falls back to the fixed default `课期取消`. |
+| `academy.session.rescheduled` | `old_start_at`, `old_end_at`, `new_start_at`, `new_end_at` | ISO timestamps that bracket the move; any value missing from the body falls back to the stored session row. A move of at least `ACAD_RESCHEDULE_THRESHOLD_MINUTES` opens the free window. |
+
+The academy service that emits these events is the counterpart of this consumer (order dependency S3-MINI
+for the mini-program side); the reason field is the only extra contract this handler relies on, and it is
+read but never trusted for control flow: an unknown or overly long value is summarised, not acted on.
 
 ## Idempotency
 
@@ -137,6 +152,7 @@ threads on that backend.
 | AC | Scenario | Result |
 | --- | --- | --- |
 | AC1 | cancel a session with 30 enrollments (confirmed, waitlisted and pending review), 20 with a consumed entitlement | one activity call carrying all 30 ids, 20 refund rows, 30 cancelled |
+| AC1 | cancel with a `cancel_reason` on the event, and cancel with none | the body reason appears in both inbox and subscription copy; no reason falls back to `课期取消`; an overlong reason is truncated |
 | AC2 | redeliver the same event five times | notification count unchanged, refunds unchanged |
 | AC2 | cancel 50 enrollments with `ACAD_NOTIFY_BATCH_SIZE=7` | delivery is chunked; all 50 notices and 20 refunds are preserved |
 | AC2 | send both channels, lose the confirmation commit, then redeliver | provider keys deduplicate; each channel is sent once |
